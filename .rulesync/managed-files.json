@@ -3,15 +3,15 @@
   "files": [
     {
       "path": ".cursor/rules/misoto-harness-agent-runtime.mdc",
-      "sha256": "5b194d931ca08e5c31aaf44ddae70fd15491c253a263894d7faf39b5c1e93bb6"
+      "sha256": "1560b6a06390ebe56c12900f13b3fc19a3f2e4bf045f9918c5cec9bd1532f1ad"
     },
     {
       "path": ".cursor/rules/misoto-harness-tests-fixtures.mdc",
-      "sha256": "6cb828782c2a7bbc7cff15f5d246dcee5c598e6380fe734b986641f17c882cff"
+      "sha256": "2be066bcbe989dff417feab00973d6b82b57025bfc4afd3d88a893cb1069d7c7"
     },
     {
       "path": ".cursor/rules/misoto-harness.mdc",
-      "sha256": "e73471cd25e11661bd6d5c61f9a8cde470d8c72a54565f07809a437ef0d662d2"
+      "sha256": "277cdaa37906ca5f0004f12bc1f01bf3f81e3fd33759feadcbb97437bb5f1f63"
     },
     {
       "path": ".github/workflows/misoto-harness.yml",
@@ -23,11 +23,11 @@
     },
     {
       "path": ".rulesync/checker.json",
-      "sha256": "10a4d84ccc98fedfedfa29f21c27dd97c0ea92bd69ff1f94a4fdcea29f125b9a"
+      "sha256": "047852089dbe576060fee0a555425acf68cc34c3d1003157d39599417baf5226"
     },
     {
       "path": ".rulesync/nested/agent-runtime/00-generated-metadata.md",
-      "sha256": "1e586731e1fb0bc8e0dbee49630fe888540e6f3ba4148ab3b2c70eda2cb3d8c8"
+      "sha256": "35cee310b68dadd57e5aea0181f0b5dcc237069df5debed1afb5366676d89f1e"
     },
     {
       "path": ".rulesync/nested/agent-runtime/20-stack-typescript.md",
@@ -35,7 +35,7 @@
     },
     {
       "path": ".rulesync/nested/tests/fixtures/00-generated-metadata.md",
-      "sha256": "b4d62119511e5d0071d19bf6a877815b51a63c4c1c15e46910ed06037ff2ba91"
+      "sha256": "05a2950283910b8a40554b5aa77027672979c8ee55f5a8a11f36643fa1218154"
     },
     {
       "path": ".rulesync/nested/tests/fixtures/20-stack-docs.md",
@@ -47,7 +47,7 @@
     },
     {
       "path": ".rulesync/pnpm-lock.yaml",
-      "sha256": "03af5daa256f12388e7b787907b0822a9a65c510c07e955cdefa2e84f78e4789"
+      "sha256": "e6b850966b3b9594e0ea88d40c0c829d0bfd43192408179062650c43ab48f9c2"
     },
     {
       "path": ".rulesync/pnpm-workspace.yaml",
@@ -55,7 +55,7 @@
     },
     {
       "path": ".rulesync/rules/00-generated-metadata.md",
-      "sha256": "f9b0c32b0c45014902119f85bbe2084e1539856d3c4231e3fdb0574e77ca8fc4"
+      "sha256": "9ddb74259e1850784d6e2f119f26cfd401c55461cd3ba54cecdbed1540348337"
     },
     {
       "path": ".rulesync/rules/10-core-architecture.md",
@@ -107,27 +107,27 @@
     },
     {
       "path": "AGENTS.md",
-      "sha256": "8710203bef396cb6f8ce22f7d2b092daf90eda92628504c8adb6a3ecacd3b0cb"
+      "sha256": "f2ccff08e7ed160a540f24fc6ef6186c136f5767439918ac49d72fd373c10ff8"
     },
     {
       "path": "CLAUDE.md",
-      "sha256": "6c5f314e3db05fd6e6a990219e134d687bf830ac3ae99b4916b3d679cbb9551f"
+      "sha256": "11f31a75810def1701b9c879bcd6bcac62cf8ae186c06d7d1104f7eac44bf40c"
     },
     {
       "path": "GEMINI.md",
-      "sha256": "11a395868f8ecdd3162915e55ac84c9d02a5110fbe04e240560bab3f3ec28adb"
+      "sha256": "38e0b483ece625a34a6430fb0def8b87838057847295078291828a9c77df845c"
     },
     {
       "path": "agent-runtime/AGENTS.md",
-      "sha256": "6edacab131721d54d4832e0f55697ea31731f876210bdd655223363439218b4e"
+      "sha256": "5a58e3afa31d2a6633a5ad1a546db06667afebdf474e70eeaf2b76d01dbeed37"
     },
     {
       "path": "agent-runtime/CLAUDE.md",
-      "sha256": "710febab02867c40d5279c8a8a390119ebc4ee1414271cc56f760d319eeb59e1"
+      "sha256": "4ca194f15bc5823a002fbc75f19802e74ce29825f3157d8b63f65c5a2953a3dc"
     },
     {
       "path": "agent-runtime/GEMINI.md",
-      "sha256": "8e5656df6e9925f86e20156afc623c6b5595b35885f2c2307ff191f36829d392"
+      "sha256": "d91b4da99bcfe00c3eb07b81087971c1dfb68b589e688cb63bd9bc3d96743bfa"
     },
     {
       "path": "rulesync.jsonc",
@@ -135,19 +135,19 @@
     },
     {
       "path": "rulesync.lock.json",
-      "sha256": "253aa896b054f80f4c9f24510f992f44673dd9788d3a20c2cb191aae7a77cddf"
+      "sha256": "ac1e5aa164d95bc154065388ef21227fa491ff62e570043f1859e53712ac7d2a"
     },
     {
       "path": "tests/fixtures/AGENTS.md",
-      "sha256": "fa0a43f86e91fcbf119c9841e4a40826dc9ccb94e1f5054797be945bf0afc269"
+      "sha256": "8453aa038775a09d1d16369daaa5c37f9e6e8420aee3dffe8ce7321d5c2e55e4"
     },
     {
       "path": "tests/fixtures/CLAUDE.md",
-      "sha256": "7863fbe14e881c18990cfda3ce9c6f5dc60e324f0f7e102b74bac901135c4bf7"
+      "sha256": "978da1b9b9875860fec37f3df4a10d0da9a1f607216a1014940d2c5c34bdd109"
     },
     {
       "path": "tests/fixtures/GEMINI.md",
-      "sha256": "b5893826ab786f9f8ef64ac6f4f45507b9a0b29aca287d822535005680a497ca"
+      "sha256": "a60f25e83d15b765da3160ec64082bbbc2ff897f14bd4cc06bbba6f611dc35ce"
     }
   ]
 }
