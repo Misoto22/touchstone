@@ -29,16 +29,16 @@
     ],
     ".rulesync/rules/10-core-delivery-ci.md": [
       "HAR-CI-002",
-      "HAR-CI-003",
       "HAR-CI-004",
       "HAR-CI-005",
+      "HAR-CI-006",
       "HAR-REL-002",
       "HAR-REL-003",
       "HAR-REL-004"
     ],
     ".rulesync/rules/10-core-dependencies.md": [
-      "HAR-DEP-002",
-      "HAR-DEP-003"
+      "HAR-DEP-003",
+      "HAR-DEP-004"
     ],
     ".rulesync/rules/10-core-git.md": [
       "HAR-GIT-001",
@@ -901,7 +901,7 @@
       "level": "MUST",
       "scope": "core",
       "owner": "harness",
-      "status": "active",
+      "status": "deprecated",
       "since": "0.4.0",
       "statement": "Reference every third-party action and reusable workflow by full commit SHA with a trailing version comment, and keep those references current through Dependabot's `github-actions` ecosystem.",
       "rationale": "A mutable tag lets an upstream repository change what runs inside a release-capable job; a pinned SHA plus an update bot keeps the supply chain both fixed and current.",
@@ -913,6 +913,39 @@
         {
           "type": "url",
           "ref": "https://docs.github.com/en/code-security/dependabot/working-with-dependabot/keeping-your-actions-up-to-date-with-dependabot"
+        }
+      ],
+      "enforcement": [
+        {
+          "kind": "test",
+          "check": "Pinned action contract test",
+          "blocking": true
+        }
+      ],
+      "replacement": "HAR-CI-006"
+    },
+    {
+      "id": "HAR-CI-006",
+      "name": "Pinned actions",
+      "level": "MUST",
+      "scope": "core",
+      "owner": "harness",
+      "status": "active",
+      "since": "0.22.1",
+      "statement": "Reference every third-party action and reusable workflow by full commit SHA with a trailing version comment, and keep those references current through Renovate's `github-actions` manager (Dependabot until a repository moves).",
+      "rationale": "A mutable tag lets an upstream repository change what runs inside a release-capable job; a pinned SHA plus an update bot keeps the supply chain both fixed and current.",
+      "sources": [
+        {
+          "type": "url",
+          "ref": "https://docs.github.com/en/actions/reference/security/secure-use"
+        },
+        {
+          "type": "url",
+          "ref": "https://docs.github.com/en/code-security/dependabot/working-with-dependabot/keeping-your-actions-up-to-date-with-dependabot"
+        },
+        {
+          "type": "url",
+          "ref": "https://docs.renovatebot.com/modules/manager/github-actions/"
         }
       ],
       "enforcement": [
@@ -1384,7 +1417,7 @@
       "level": "MUST",
       "scope": "core",
       "owner": "harness",
-      "status": "active",
+      "status": "deprecated",
       "since": "0.8.0",
       "statement": "Give every lock file, `Package.swift`, and `Dockerfile` a Dependabot entry for its ecosystem and directory, and declare each runtime once, in `.python-version` or `.node-version`, so every other pin agrees with it.",
       "rationale": "A lock file without an updater and a runtime pinned in several places drift unnoticed; one declaration and full updater coverage keep them current.",
@@ -1406,6 +1439,51 @@
         {
           "kind": "ci",
           "check": "Misoto Harness / rules: updater coverage and runtime agreement in .rulesync/harness-check.py",
+          "blocking": true
+        }
+      ],
+      "replacement": "HAR-DEP-004"
+    },
+    {
+      "id": "HAR-DEP-004",
+      "name": "Tracked versions",
+      "level": "MUST",
+      "scope": "core",
+      "owner": "harness",
+      "status": "active",
+      "since": "0.22.1",
+      "statement": "Keep every lock file, `Package.swift`, and `Dockerfile` current through Renovate (Dependabot until a repository moves), and declare each runtime once, in `mise.toml` or a host's version file, so every other pin agrees with it.",
+      "rationale": "A lock file without an updater and a runtime pinned in several places drift unnoticed; one updater that reads every ecosystem (Renovate also reads the pins Dependabot cannot: mise.toml, PEP 723 headers, versions in scripts) and one declaration per runtime keep them current.",
+      "sources": [
+        {
+          "type": "url",
+          "ref": "https://docs.renovatebot.com/modules/manager/"
+        },
+        {
+          "type": "url",
+          "ref": "https://mise.jdx.dev/configuration.html"
+        },
+        {
+          "type": "url",
+          "ref": "https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference"
+        },
+        {
+          "type": "policy",
+          "ref": "owner-decision-2026-09-28"
+        },
+        {
+          "type": "policy",
+          "ref": "jade-audit-2026-09-27"
+        },
+        {
+          "type": "policy",
+          "ref": "owner-decision-2026-12-05"
+        }
+      ],
+      "enforcement": [
+        {
+          "kind": "ci",
+          "check": "Misoto Harness / rules: updater coverage (Renovate, or Dependabot until a repository moves) and runtime agreement in .rulesync/harness-check.py",
           "blocking": true
         }
       ]

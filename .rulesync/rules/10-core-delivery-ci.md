@@ -16,5 +16,5 @@ scope: core
 
 - **[HAR-CI-005] MUST — Linux pull-request gate.** Run pull-request checks on Linux runners and declare a `concurrency` group keyed on the ref with `cancel-in-progress` for pull requests. Skip work a change cannot affect inside a job that always runs, never with workflow-level `paths` filters on a required check. (gated)
 - **[HAR-CI-002] MUST — macOS off the pull-request path.** Run GitHub-hosted macOS only for tag pushes, scheduled runs, or path-gated platform changes; gate an Apple-platform pull request on a self-hosted runner or a Linux SwiftPM package test instead. (gated)
-- **[HAR-CI-003] MUST — Pinned actions.** Reference every third-party action and reusable workflow by full commit SHA with a trailing version comment, and keep those references current through Dependabot's `github-actions` ecosystem. (gated)
+- **[HAR-CI-006] MUST — Pinned actions.** Reference every third-party action and reusable workflow by full commit SHA with a trailing version comment, and keep those references current through Renovate's `github-actions` manager (Dependabot until a repository moves). (gated)
 - **[HAR-CI-004] SHOULD — Required checks by name.** Require the repository's own CI job or jobs and `pr-title / pr-title` in the branch ruleset, and write a reusable-workflow job's check context as `<caller job id> / <called job name>`. (advisory)
