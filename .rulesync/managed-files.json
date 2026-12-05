@@ -3,15 +3,15 @@
   "files": [
     {
       "path": ".cursor/rules/misoto-harness-agent-runtime.mdc",
-      "sha256": "5b194d931ca08e5c31aaf44ddae70fd15491c253a263894d7faf39b5c1e93bb6"
+      "sha256": "8204b22335937baf184080fef3dc3b3d7b58991e2f90ab835a0bb57f0c8c4998"
     },
     {
       "path": ".cursor/rules/misoto-harness-tests-fixtures.mdc",
-      "sha256": "6cb828782c2a7bbc7cff15f5d246dcee5c598e6380fe734b986641f17c882cff"
+      "sha256": "901332f295ad51caf21a8c16a246e27f253c8b67b2d43ce70242cc734d4c6e84"
     },
     {
       "path": ".cursor/rules/misoto-harness.mdc",
-      "sha256": "e73471cd25e11661bd6d5c61f9a8cde470d8c72a54565f07809a437ef0d662d2"
+      "sha256": "868868f02163f658663799e4ad6b0cb4a480d80ac59c982ddceb893cd70fb1f0"
     },
     {
       "path": ".github/workflows/misoto-harness.yml",
@@ -23,11 +23,11 @@
     },
     {
       "path": ".rulesync/checker.json",
-      "sha256": "10a4d84ccc98fedfedfa29f21c27dd97c0ea92bd69ff1f94a4fdcea29f125b9a"
+      "sha256": "7b0964ae5dbba8f5afffa8e3579d9cb101eaa756b68c7e32b1cdf7c0001531af"
     },
     {
       "path": ".rulesync/nested/agent-runtime/00-generated-metadata.md",
-      "sha256": "1e586731e1fb0bc8e0dbee49630fe888540e6f3ba4148ab3b2c70eda2cb3d8c8"
+      "sha256": "b146862c486de9f7338d0a7063958ff6bd9e11e5ce90186463c9ad59f0f5fce6"
     },
     {
       "path": ".rulesync/nested/agent-runtime/20-stack-typescript.md",
@@ -35,7 +35,7 @@
     },
     {
       "path": ".rulesync/nested/tests/fixtures/00-generated-metadata.md",
-      "sha256": "b4d62119511e5d0071d19bf6a877815b51a63c4c1c15e46910ed06037ff2ba91"
+      "sha256": "63edd0d64e992e259ef9d09c7960186c97c488a5782c421551dde41f2f6c5a89"
     },
     {
       "path": ".rulesync/nested/tests/fixtures/20-stack-docs.md",
@@ -47,7 +47,7 @@
     },
     {
       "path": ".rulesync/pnpm-lock.yaml",
-      "sha256": "03af5daa256f12388e7b787907b0822a9a65c510c07e955cdefa2e84f78e4789"
+      "sha256": "e6b850966b3b9594e0ea88d40c0c829d0bfd43192408179062650c43ab48f9c2"
     },
     {
       "path": ".rulesync/pnpm-workspace.yaml",
@@ -55,7 +55,7 @@
     },
     {
       "path": ".rulesync/rules/00-generated-metadata.md",
-      "sha256": "f9b0c32b0c45014902119f85bbe2084e1539856d3c4231e3fdb0574e77ca8fc4"
+      "sha256": "de615eb6bc2d64340ebd2fba2337373cce34d01c7d4b4569090f8f8425f6e338"
     },
     {
       "path": ".rulesync/rules/10-core-architecture.md",
@@ -71,11 +71,11 @@
     },
     {
       "path": ".rulesync/rules/10-core-delivery-ci.md",
-      "sha256": "b57650c8c242229625cf625a11e3c1b1f2211cdc8f8552032225c7c7f0f4c83a"
+      "sha256": "4960d9c39233a2d6b326fe8dc4096c8ae0f2449e4ac9f8545daa5e48be64e4ed"
     },
     {
       "path": ".rulesync/rules/10-core-dependencies.md",
-      "sha256": "8f85f33de1ae9642170f539c9034aee5b4bfcd4928925e7f7642df20481d38b6"
+      "sha256": "05aaccd271238a23741670391fa16665d004834329192a3d15ad3b4a8a9cd455"
     },
     {
       "path": ".rulesync/rules/10-core-git.md",
@@ -103,31 +103,31 @@
     },
     {
       "path": ".rulesync/shared-rules.json",
-      "sha256": "1d0bf23d113edfe98e678b2a5aa2b69770a265ed414745c97ca8faffc9e53ce1"
+      "sha256": "24639bd0d7dbdc494fb7dc3adc3d2cfcc88ad1b89dab7f7ddd8aac1895a90c73"
     },
     {
       "path": "AGENTS.md",
-      "sha256": "8710203bef396cb6f8ce22f7d2b092daf90eda92628504c8adb6a3ecacd3b0cb"
+      "sha256": "611492e5be1fbbf4dbd9066e2ba71d8726e1d79cc33f7cf2fad0f57324936473"
     },
     {
       "path": "CLAUDE.md",
-      "sha256": "6c5f314e3db05fd6e6a990219e134d687bf830ac3ae99b4916b3d679cbb9551f"
+      "sha256": "0936f418b2270a5b2902ecf7e0cdbec54e7f0f05e2e903715cbbe143c91561bc"
     },
     {
       "path": "GEMINI.md",
-      "sha256": "11a395868f8ecdd3162915e55ac84c9d02a5110fbe04e240560bab3f3ec28adb"
+      "sha256": "d15718401d2b5fbd419b5f84e7963269a32fc04aa07b46d618d7037d2a97e95d"
     },
     {
       "path": "agent-runtime/AGENTS.md",
-      "sha256": "6edacab131721d54d4832e0f55697ea31731f876210bdd655223363439218b4e"
+      "sha256": "020de35110fa7e857125b21ee4837d09d1fd20812f8187cae6a1c57b0914f7fe"
     },
     {
       "path": "agent-runtime/CLAUDE.md",
-      "sha256": "710febab02867c40d5279c8a8a390119ebc4ee1414271cc56f760d319eeb59e1"
+      "sha256": "4aa4ac3d1ed0d0d1b38ac14138a973a3d3cc8dfc5abe7b481020cb4a74af6b8d"
     },
     {
       "path": "agent-runtime/GEMINI.md",
-      "sha256": "8e5656df6e9925f86e20156afc623c6b5595b35885f2c2307ff191f36829d392"
+      "sha256": "741c7dda4ceeab0474ff96dc4b13a61fd4e01bffb2e47549ee657db9910a4a16"
     },
     {
       "path": "rulesync.jsonc",
@@ -135,19 +135,19 @@
     },
     {
       "path": "rulesync.lock.json",
-      "sha256": "253aa896b054f80f4c9f24510f992f44673dd9788d3a20c2cb191aae7a77cddf"
+      "sha256": "961b2f35cf9a3f033fd8625821de01eebd30a483c2552fcf56eb549430988048"
     },
     {
       "path": "tests/fixtures/AGENTS.md",
-      "sha256": "fa0a43f86e91fcbf119c9841e4a40826dc9ccb94e1f5054797be945bf0afc269"
+      "sha256": "699d9d0c17f772573f1f1721d75623e83791c6fec3fea6c782fc919098b3a218"
     },
     {
       "path": "tests/fixtures/CLAUDE.md",
-      "sha256": "7863fbe14e881c18990cfda3ce9c6f5dc60e324f0f7e102b74bac901135c4bf7"
+      "sha256": "f4506d7a02aae070ddefa70c1965973413cac9df511ce7de9a47470ecafca428"
     },
     {
       "path": "tests/fixtures/GEMINI.md",
-      "sha256": "b5893826ab786f9f8ef64ac6f4f45507b9a0b29aca287d822535005680a497ca"
+      "sha256": "1f5438d9ab657ea9a0e3d09d0105cc28c3a46bceedcdf93a1b121a3bb4ccf56d"
     }
   ]
 }
