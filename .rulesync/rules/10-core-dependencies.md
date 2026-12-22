@@ -8,5 +8,5 @@ scope: core
 
 # Dependencies
 
-- **[HAR-DEP-002] MUST — Tracked versions.** Give every lock file, `Package.swift`, and `Dockerfile` a Dependabot entry for its ecosystem and directory, and declare each runtime once, in `.python-version` or `.node-version`, so every other pin agrees with it. (hard)
+- **[HAR-DEP-004] MUST — Tracked versions.** Keep every lock file, `Package.swift`, and `Dockerfile` current through Renovate (Dependabot until a repository moves), and declare each runtime once, in `mise.toml` or a host's version file, so every other pin agrees with it. (hard)
 - **[HAR-DEP-003] MUST — Reuse before adding.** Before writing or adding something, reuse the repository's existing modules and dependencies, checking their documentation and type definitions rather than assuming a gap; add a mature, maintained library only when none fits. Abstract on the second real use, not on similar-looking code, and comment why a deliberate duplicate stays separate. (gated)
