@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from langgraph.types import interrupt
+from typing import Literal
 
 from touchstone.journal import Step
 from touchstone.policy import concerns
@@ -23,14 +23,23 @@ def publish(tools: Tools, state: State) -> tuple[State, Step]:
         return {"outcome": "rehearsed", "detail": detail}, Step("publish", "rehearsed", detail)
 
     branch = f"touchstone/{finding.id}"
-    earlier = tools.forge.find(branch)
-    if earlier is not None:
-        detail = f"pull request {earlier['number']} already covers this finding"
+    pull = tools.forge.find(branch)
+    head = tools.workspace.commit(
+        candidate,
+        branch=branch,
+        message=f"{finding.commit_subject}\n\n{finding.summary}\n",
+        author=tools.identity,
+        push=pull is None,
+    )
+    # A pull request with this very head is this run's own, opened just before
+    # it was cut short.
+    if pull is not None and (pull["state"] != "open" or pull["head"]["sha"] != head):
+        detail = f"pull request {pull['number']} already covers this finding"
+        tools.journal.settle(
+            state["run"], finding, candidate.paths, "duplicate", detail, pull["number"]
+        )
         return {"outcome": "duplicate", "detail": detail}, Step("publish", "duplicate", detail)
-
-    message = f"{finding.commit_subject}\n\n{finding.summary}\n"
-    head = tools.workspace.commit(candidate, branch=branch, message=message, author=tools.identity)
-    pull = tools.forge.open(
+    pull = pull or tools.forge.open(
         branch=branch,
         base=tools.config.project.branch,
         title=finding.commit_subject,
@@ -42,22 +51,23 @@ def publish(tools: Tools, state: State) -> tuple[State, Step]:
     )
     outcome = "waiting" if reasons else "proposed"
     tools.journal.settle(state["run"], finding, candidate.paths, outcome, detail, published.number)
-    update: State = {"published": published.model_dump(mode="json"), "detail": detail}
-    if not reasons:
-        update["outcome"] = outcome
-    return update, Step("publish", outcome, published.url)
+    return (
+        {"published": published.model_dump(mode="json"), "outcome": outcome, "detail": detail},
+        Step("publish", outcome, published.url),
+    )
 
 
-def ask(tools: Tools, state: State) -> tuple[State, Step]:
-    """Pause until a person decides, then do what they said."""
+def decide(
+    tools: Tools, state: State, *, answer: Literal["approve", "close"], reason: str
+) -> tuple[State, Step]:
+    """Do what a person said about a pull request that waited for them."""
     published = Published.model_validate(state["published"])
-    decision = interrupt({"pull": published.url, "reasons": state["detail"]})
     finding = Finding.model_validate(state["finding"])
     paths = Candidate.model_validate(state["candidate"]).paths
 
-    if decision["answer"] == "close":
+    if answer == "close":
         tools.forge.close(published.number)
-        outcome, detail = "closed", decision.get("reason") or "a person closed it"
+        outcome, detail = "closed", reason or "a person closed it"
     else:
         current = tools.forge.pull(published.number)
         if current["state"] != "open" or current["head"]["sha"] != published.head:
@@ -68,7 +78,7 @@ def ask(tools: Tools, state: State) -> tuple[State, Step]:
             tools.forge.ready(published.number)
             outcome, detail = "proposed", "a person approved it"
     tools.journal.settle(state["run"], finding, paths, outcome, detail, published.number)
-    return {"outcome": outcome, "detail": detail}, Step("ask", outcome, detail)
+    return {"outcome": outcome, "detail": detail}, Step("decide", outcome, detail)
 
 
 def describe(

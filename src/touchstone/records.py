@@ -1,7 +1,7 @@
 """What one step hands to the next.
 
-Every record is validated when it is read, whether it came from a model, a
-checkpoint, or another machine. Unknown fields are refused: a field nobody reads
+Every record is validated when it is read, whether it came from a model, the
+journal, or another machine. Unknown fields are refused: a field nobody reads
 is a claim nobody checked.
 """
 

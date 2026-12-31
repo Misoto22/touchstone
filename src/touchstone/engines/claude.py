@@ -33,6 +33,9 @@ class Claude:
             [
                 "claude",
                 "--print",
+                # Neither the operator's personal instructions nor the hooks and
+                # servers a repository configures take part in a session.
+                "--safe-mode",
                 "--output-format",
                 "json",
                 *model,
@@ -51,7 +54,9 @@ class Claude:
                 "ANTHROPIC_BASE_URL",
                 "CLAUDE_CODE_OAUTH_TOKEN",
                 "CLAUDE_CONFIG_DIR",
-            ),
+            )
+            # The author runs the project's tests, which must not see the login.
+            | {"CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1"},
             stdin=prompt,
         )
         return _read(result)

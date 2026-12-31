@@ -6,6 +6,8 @@ $focus
 
 One defect, and the smallest change that fixes it. No style, naming or formatting changes. Finding nothing is a normal result; do not invent a defect to have something to report.
 
+If the repository has an `AGENTS.md`, `CLAUDE.md` or contributing guide, read it first and follow its conventions for code and tests.
+
 ## Prove it
 
 Add or change a test that fails without your fix and passes with it. It is run both ways, by a program, on clean copies of the repository. If it passes without the fix, your finding is discarded as untrue.

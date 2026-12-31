@@ -5,17 +5,19 @@ from __future__ import annotations
 import datetime as dt
 import json
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from touchstone.records import Finding
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS runs (
     id TEXT PRIMARY KEY, loop TEXT NOT NULL, started TEXT NOT NULL,
-    finished TEXT, outcome TEXT, detail TEXT
+    finished TEXT, outcome TEXT, detail TEXT,
+    state TEXT NOT NULL, following TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS steps (
     run TEXT NOT NULL REFERENCES runs(id), name TEXT NOT NULL, started TEXT NOT NULL,
@@ -58,6 +60,15 @@ class Step:
     brief: str | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class Saved:
+    """Where a run stands. An outcome of `None` means it is going, or was cut short."""
+
+    state: dict[str, Any]
+    following: str
+    outcome: str | None
+
+
 class Journal:
     def __init__(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -65,11 +76,27 @@ class Journal:
         with self._open() as connection:
             connection.executescript(_SCHEMA)
 
-    def start(self, run: str, loop: str) -> None:
+    def start(self, run: str, loop: str, state: Mapping[str, Any], following: str) -> None:
         with self._open() as connection:
             connection.execute(
-                "INSERT INTO runs (id, loop, started) VALUES (?, ?, ?)", (run, loop, _now())
+                "INSERT INTO runs (id, loop, started, state, following) VALUES (?, ?, ?, ?, ?)",
+                (run, loop, _now(), json.dumps(state), following),
             )
+
+    def save(self, run: str, state: Mapping[str, Any], following: str) -> None:
+        """Keep what the run knows so far, and which step it does next."""
+        with self._open() as connection:
+            connection.execute(
+                "UPDATE runs SET state = ?, following = ? WHERE id = ?",
+                (json.dumps(state), following, run),
+            )
+
+    def load(self, run: str) -> Saved | None:
+        with self._open() as connection:
+            row = connection.execute(
+                "SELECT state, following, outcome FROM runs WHERE id = ?", (run,)
+            ).fetchone()
+        return Saved(json.loads(row[0]), row[1], row[2]) if row else None
 
     def finish(self, run: str, outcome: str, detail: str) -> None:
         with self._open() as connection:

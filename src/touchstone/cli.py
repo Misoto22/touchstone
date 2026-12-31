@@ -22,12 +22,18 @@ def _answer(arguments: argparse.Namespace, tools: runner.Tools) -> int:
     return _report(runner.answer(tools, arguments.run, arguments.decision, arguments.reason))
 
 
+def _resume(arguments: argparse.Namespace, tools: runner.Tools) -> int:
+    return _report(runner.resume(tools, arguments.run))
+
+
 def _report(state: runner.State) -> int:
     print(f"{state['run']}  {state['outcome']}: {state['detail']}")
     if state.get("published"):
         print(state["published"]["url"])
     if state["outcome"] == "waiting":
         print(f"Decide with: touchstone answer {state['run']} approve|close")
+    if state["outcome"] == "error":
+        print(f"See: touchstone runs. Continue with: touchstone resume {state['run']}")
     return 0 if state["outcome"] in FINE else 1
 
 
@@ -59,6 +65,10 @@ def main(argv: list[str] | None = None) -> int:
     answer.add_argument("decision", choices=("approve", "close"))
     answer.add_argument("--reason", default="", help="kept, and told to later runs")
     answer.set_defaults(handler=_answer)
+
+    resume = commands.add_parser("resume", help="continue a run that was cut short")
+    resume.add_argument("run")
+    resume.set_defaults(handler=_resume)
 
     runs = commands.add_parser("runs", help="what the latest runs did, and what they took")
     runs.add_argument("--limit", type=int, default=20)

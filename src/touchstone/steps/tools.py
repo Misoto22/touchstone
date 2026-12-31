@@ -36,7 +36,7 @@ class Tools:
 
 
 class State(TypedDict, total=False):
-    """Plain JSON values, so that a checkpoint or a later stage can carry them.
+    """Plain JSON values, so that the journal or a later stage can carry them.
 
     Steps turn them back into records, which validates them again.
     """

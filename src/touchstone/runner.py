@@ -5,20 +5,19 @@ from __future__ import annotations
 import fcntl
 import os
 import secrets
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from functools import partial
 from pathlib import Path
-from typing import Any, Literal
-
-from langgraph.checkpoint.sqlite import SqliteSaver
-from langgraph.types import Command
+from typing import Literal
 
 from touchstone import engines
 from touchstone.command import run as run_command
 from touchstone.config import FILE, Config, ConfigError, load
 from touchstone.forge import ForgeError, GitHub
-from touchstone.journal import Journal
-from touchstone.pipeline import build
+from touchstone.journal import Journal, Saved
+from touchstone.pipeline import FIRST, advance, perform
+from touchstone.steps.publish import decide
 from touchstone.steps.tools import State, Tools
 from touchstone.workspace import Workspace, WorkspaceError
 
@@ -58,42 +57,63 @@ def start(tools: Tools, loop: str, *, rehearsal: bool = False) -> State:
     if loop not in tools.config.loop:
         known = ", ".join(sorted(tools.config.loop))
         raise ConfigError(f"there is no loop {loop!r}; the configuration has {known}")
-    run = secrets.token_hex(6)
+    state = State(run=secrets.token_hex(6), loop=loop, rehearsal=rehearsal)
     with _exclusive(state_directory(tools.config)):
-        tools.journal.start(run, loop)
-        return _drive(tools, run, State(run=run, loop=loop, rehearsal=rehearsal))
+        tools.journal.start(state["run"], loop, state, FIRST)
+        return _drive(tools, state["run"], partial(advance, tools, state, FIRST))
+
+
+def resume(tools: Tools, run: str) -> State:
+    """Continue a run that an error or a crash cut short, from the step it was in."""
+    with _exclusive(state_directory(tools.config)):
+        saved = _saved(tools, run)
+        if saved.outcome not in (None, "error"):
+            raise ConfigError(f"run {run} is over: {saved.outcome}")
+        state = State(**saved.state)
+        return _drive(tools, run, partial(advance, tools, state, saved.following))
 
 
 def answer(
     tools: Tools, run: str, decision: Literal["approve", "close"], reason: str = ""
 ) -> State:
     with _exclusive(state_directory(tools.config)):
-        return _drive(tools, run, Command(resume={"answer": decision, "reason": reason}))
-
-
-def _drive(tools: Tools, run: str, given: State | Command) -> State:
-    """Run the graph until it ends or waits, and always write down how it went."""
-    path = state_directory(tools.config) / "checkpoints.sqlite"
-    thread = {"configurable": {"thread_id": run}}
-    with SqliteSaver.from_conn_string(str(path)) as saver:
-        graph = build(tools).compile(checkpointer=saver)
-        if isinstance(given, Command) and not graph.get_state(thread).interrupts:
+        saved = _saved(tools, run)
+        if saved.outcome != "waiting":
             raise ConfigError(f"run {run} is not waiting for an answer")
+        step = partial(decide, answer=decision, reason=reason)
         try:
-            graph.invoke(given, thread)
-        except (WorkspaceError, ForgeError) as error:
-            tools.journal.finish(run, "error", str(error))
+            state = perform(tools, State(**saved.state), step)
+        except ForgeError as error:
+            # Still waiting: nothing was decided on GitHub, so it can be asked again.
             return State(run=run, outcome="error", detail=str(error))
-        except BaseException as error:
-            # Named, so that a run cut short never looks like one still going.
-            tools.journal.finish(run, "error", type(error).__name__)
-            raise
-        snapshot = graph.get_state(thread)
-    final: dict[str, Any] = dict(snapshot.values)
-    if snapshot.interrupts:
-        final["outcome"] = "waiting"
-    tools.journal.finish(run, final["outcome"], final["detail"])
-    return State(**final)
+        return _finish(tools, run, state)
+
+
+def _saved(tools: Tools, run: str) -> Saved:
+    saved = tools.journal.load(run)
+    if saved is None:
+        raise ConfigError(f"there is no run {run}")
+    return saved
+
+
+def _drive(tools: Tools, run: str, work: Callable[[], State]) -> State:
+    """Do the work, and always write down how it went."""
+    try:
+        state = work()
+    except (WorkspaceError, ForgeError) as error:
+        tools.journal.finish(run, "error", str(error))
+        return State(run=run, outcome="error", detail=str(error))
+    except BaseException as error:
+        # Named, so that a run cut short never looks like one still going.
+        tools.journal.finish(run, "error", type(error).__name__)
+        raise
+    return _finish(tools, run, state)
+
+
+def _finish(tools: Tools, run: str, state: State) -> State:
+    tools.journal.save(run, state, "")
+    tools.journal.finish(run, state["outcome"], state["detail"])
+    return state
 
 
 @contextmanager
