@@ -1,7 +1,7 @@
 [project]
 name = "touchstone-agent"
 version = "0.3.1"
-description = "Scheduled agent loops that audit a repository and the harness that judges it"
+description = "Finds a defect in your repository, proves it with a test, and offers the fix"
 requires-python = ">=3.12"
 readme = "README.md"
 license = "Apache-2.0"
@@ -19,14 +19,12 @@ classifiers = [
     "Topic :: Software Development :: Quality Assurance",
 ]
 dependencies = [
-    "cryptography>=44.0",
     "langgraph>=1.0",
     # SQLite, not Postgres. The loop's value depends on it not sharing fate
     # with the system it audits, and a checkpoint file next to the ledger is
     # one fewer thing that can be down when the loop needs to run.
     "langgraph-checkpoint-sqlite>=2.0",
-    "packaging>=24.0",
-    "tomli-w>=1.2",
+    "pydantic>=2.11",
 ]
 
 [project.urls]
@@ -64,8 +62,7 @@ packages = ["src/touchstone"]
 
 [tool.hatch.build]
 artifacts = [
-    "src/touchstone/resources/briefs/*.md",
-    "src/touchstone/resources/profiles/*.toml",
+    "src/touchstone/briefs/*.md",
 ]
 
 [tool.ruff]

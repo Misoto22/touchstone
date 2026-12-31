@@ -1,6 +1,0 @@
-{
-  "name": "react-library",
-  "peerDependencies": {
-    "react": ">=18"
-  }
-}

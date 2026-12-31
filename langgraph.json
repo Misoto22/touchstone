@@ -1,7 +1,0 @@
-{
-  "dependencies": ["."],
-  "graphs": {
-    "loop": "./src/touchstone/graph.py:build"
-  },
-  "env": ".env"
-}
