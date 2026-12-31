@@ -38,6 +38,7 @@ Touchstone turns agent findings into reviewable, PR-only changes.
 - **Split hosted trust stages** — separate Prepare, Analysis, Verify, mutation-only Publish, and Snapshot jobs give each stage one credential domain, and mint the repository-scoped App token only after an independent stage has validated the candidate.
 - **Reproducible hosted runtime** — one credential-free Action step installs hash-locked Python dependencies, the exact Agent CLI named by the committed `npm` lockfile, and the project's own locked dependencies, then attests that environment to the repository HEAD, configuration, Targets, and lockfiles.
 - **PR-only lifecycle** — low-risk approved candidates open ready pull requests; higher-risk or rejected candidates open drafts. Auto-merge is off unless a Loop enables it, and then only where Verify is independent.
+- **A reviewer that is itself graded** — `touchstone eval review` runs a Loop's reviewer on changes with a known right answer, several of them its own past mistakes, and reports wrong approvals and wrong rejections separately.
 - **Durable recovery** — transactional Due Slot claims, encrypted state snapshots, stable run outcomes, explicit change states, and exact-candidate resume decisions survive retries, missed wake signals, and a Publish job that dies mid-publication.
 
 ---
@@ -66,6 +67,7 @@ src/touchstone/
 ├── nodes/                  Audit, classify, independent review, and publication
 ├── engines/                Codex and Claude execution contracts
 ├── execution/              Local and SSH command runners
+├── evaluation/             Grading the reviewer on known changes
 ├── validation.py           Structured preparation and Validation Gates
 ├── lifecycle.py            PR publication, reconciliation, reaping, and resume
 ├── config.py               Versioned, project-neutral configuration
@@ -393,6 +395,19 @@ A Loop may set `auto_merge = true`, which is the only path where a model's outpu
 A dry run prevents publication, not model access. It still runs the configured locked preparation and the Validation Gates of every Target the change reaches. Gate selection uses the recorded dependency graph: the Targets owning the changed paths plus their dependents, widened to every Target the Loop configures whenever a shared or repository-root change cannot be attributed safely. Use only repositories, hosts, models, GitHub accounts, and credentials you are authorised to use. Never include secrets, private repository content, model transcripts, encrypted-state keys, or unredacted diagnostics in public issues.
 
 Report vulnerabilities privately through [GitHub Security Advisories](https://github.com/Misoto22/touchstone/blob/main/SECURITY.md).
+
+---
+
+### Evaluating the Reviewer
+
+```bash
+touchstone eval review code --trials 3 --jobs 4
+touchstone eval review code --case removes-cli-option --json
+```
+
+The command runs the reviewer of one Loop, with that Loop's engine, model, and brief, on small changes whose right answer is known. It calls the model once per trial and publishes nothing. The report counts wrong approvals and wrong rejections apart, and a trial without a usable answer as inconclusive. The exit code is 0 when every trial was right, 1 when one was wrong, and 3 when none was wrong but some gave no answer.
+
+Run it before and after changing a review brief or a model. The cases are few and small: they show regressions, not the error rate on your repository. [ADR 0025](https://github.com/Misoto22/touchstone/blob/main/docs/adr/0025-grade-the-reviewer-on-known-changes.md) explains the design and its limits.
 
 ---
 

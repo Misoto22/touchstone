@@ -43,6 +43,7 @@ def test_harness_failure_stops_before_graph_and_persists_reason_code(
     monkeypatch.setattr(runner, "configure", lambda _config: None)
     monkeypatch.setattr(runner, "_gates", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(runner, "_worktree", lambda _config: (str(worktree), "audit/test"))
+    monkeypatch.setattr(runner, "current", lambda: SimpleNamespace(executor=None))
     monkeypatch.setattr(runner, "_teardown", lambda *_args, **_kwargs: ())
     monkeypatch.setattr(
         runner,

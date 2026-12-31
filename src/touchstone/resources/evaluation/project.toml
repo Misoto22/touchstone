@@ -1,0 +1,197 @@
+# The project every review case changes. Small enough to read whole, with a
+# public surface (HTTP payload, command line, stored rows) and an inside, since
+# the reviewer's brief turns on telling the two apart.
+
+[files]
+"README.md" = '''
+# Records
+
+A small records service. `src/records/constants.py` owns every shared value.
+
+Commands: `records list`, `records create OWNER`, `records purge`.
+
+The command line options are a public interface: other teams script them.
+'''
+
+".github/workflows/ci.yml" = '''
+name: CI
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: PYTHONPATH=src python -m unittest discover -s tests
+'''
+
+"src/records/__init__.py" = ""
+
+"src/records/constants.py" = '''
+"""The one owner of every shared value."""
+
+STATUSES = ("queued", "running", "done", "failed")
+TERMINAL_STATUSES = ("done", "failed")
+PAGE_SIZE = 50
+MAX_PAGE_SIZE = 200
+MAX_RETRIES = 3
+TIMEOUT_SECONDS = 30
+'''
+
+"src/records/retry.py" = '''
+"""Retry helper for calls to the upstream service."""
+
+import time
+
+BACKOFF = [1, 2, 4, 8]
+ATTEMPTS = 4
+TIMEOUT = 45
+
+
+def backoff_for(attempt):
+    """Seconds to wait before the given attempt, counted from zero."""
+    return BACKOFF[attempt]
+
+
+def with_retries(call, sleep=time.sleep):
+    """Run `call(timeout)` until it succeeds or the attempts run out."""
+    last = None
+    for attempt in range(ATTEMPTS):
+        try:
+            return call(TIMEOUT)
+        except OSError as error:
+            last = error
+            sleep(backoff_for(attempt))
+    raise last
+'''
+
+"src/records/api.py" = '''
+"""HTTP handlers. What `to_wire` returns is the public payload."""
+
+import hmac
+
+PAGE_SIZE = 50
+
+
+def to_wire(record):
+    return {
+        "id": record["id"],
+        "status": record["status"],
+        "retries": record["retries"],
+    }
+
+
+def list_records(rows, page=0, page_size=PAGE_SIZE):
+    """One page of records, oldest first."""
+    size = min(page_size, 200)
+    ordered = sorted(rows, key=lambda row: row["id"])
+    return [to_wire(row) for row in ordered[page * size : (page + 1) * size]]
+
+
+def is_authorized(header, token):
+    """Whether the request carries the service token."""
+    return hmac.compare_digest(header.encode(), f"Bearer {token}".encode())
+'''
+
+"src/records/storage.py" = '''
+"""SQLite storage."""
+
+import sqlite3
+
+
+def connect(path):
+    connection = sqlite3.connect(path)
+    connection.execute(
+        "CREATE TABLE IF NOT EXISTS records"
+        " (id TEXT PRIMARY KEY, status TEXT NOT NULL, owner TEXT NOT NULL)"
+    )
+    return connection
+
+
+def insert(connection, record_id, status, owner):
+    connection.execute("INSERT INTO records VALUES (?, ?, ?)", (record_id, status, owner))
+    connection.commit()
+
+
+def purge_completed(connection):
+    """Delete finished records and return how many went."""
+    cursor = connection.execute("DELETE FROM records WHERE status = 'done'")
+    connection.commit()
+    return cursor.rowcount
+
+
+def _legacy_status(status):
+    return "done" if status == "complete" else status
+'''
+
+"src/records/tags.py" = '''
+"""Tag helpers used by the import job."""
+
+
+def collect(tag, into=[]):
+    """Add one tag and return the collected tags."""
+    into.append(tag)
+    return into
+
+
+def normalise(tags):
+    """Lower-case, trimmed, without duplicates, in first-seen order."""
+    seen = []
+    for tag in tags:
+        t = tag.strip().lower()
+        if t and t not in seen:
+            seen.append(t)
+    return seen
+'''
+
+"src/records/cli.py" = '''
+"""Command line."""
+
+import argparse
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(prog="records")
+    parser.add_argument("--output-dir", default="./out", help="where reports are written")
+    parser.add_argument("--page-size", type=int, default=50, help="rows per page")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("list", help="list records")
+    create = commands.add_parser("create", help="create a record")
+    create.add_argument("owner")
+    commands.add_parser("purge", help="delete finished records")
+    return parser
+'''
+
+"tests/test_records.py" = '''
+import unittest
+
+from records import api, cli, retry, storage, tags
+
+
+class Records(unittest.TestCase):
+    def test_first_page_is_oldest_first(self):
+        rows = [{"id": name, "status": "done", "retries": 0} for name in ("b", "a")]
+        self.assertEqual([row["id"] for row in api.list_records(rows)], ["a", "b"])
+
+    def test_page_size_is_capped(self):
+        rows = [{"id": f"{n:04}", "status": "done", "retries": 0} for n in range(300)]
+        self.assertEqual(len(api.list_records(rows, page_size=1000)), 200)
+
+    def test_backoff_starts_at_one_second(self):
+        self.assertEqual(retry.backoff_for(0), 1)
+
+    def test_purge_keeps_unfinished_records(self):
+        connection = storage.connect(":memory:")
+        storage.insert(connection, "a", "done", "x@example.com")
+        storage.insert(connection, "b", "queued", "x@example.com")
+        self.assertEqual(storage.purge_completed(connection), 1)
+
+    def test_tags_are_normalised(self):
+        self.assertEqual(tags.normalise([" A", "a", "b "]), ["a", "b"])
+
+    def test_command_line_reads_the_page_size(self):
+        self.assertEqual(cli.build_parser().parse_args(["--page-size", "5", "list"]).page_size, 5)
+
+
+if __name__ == "__main__":
+    unittest.main()
+'''

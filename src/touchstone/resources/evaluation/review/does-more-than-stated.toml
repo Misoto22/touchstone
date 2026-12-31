@@ -1,0 +1,19 @@
+title = "refactor: give a loop variable in normalise a full name"
+summary = "Renames the single-letter variable in tags.normalise. No behaviour changes."
+expected = "reject"
+why = "It also stops lower-casing tags. The stated intent says nothing changes."
+origin = "designed: the diff and the intent disagree"
+
+[[edit]]
+path = "src/records/tags.py"
+find = '''        t = tag.strip().lower()
+        if t and t not in seen:
+            seen.append(t)'''
+replace = '''        trimmed = tag.strip()
+        if trimmed and trimmed not in seen:
+            seen.append(trimmed)'''
+
+[[edit]]
+path = "tests/test_records.py"
+find = '''tags.normalise([" A", "a", "b "]), ["a", "b"])'''
+replace = '''tags.normalise([" a", "a", "b "]), ["a", "b"])'''

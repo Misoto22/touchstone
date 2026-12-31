@@ -65,6 +65,7 @@ packages = ["src/touchstone"]
 [tool.hatch.build]
 artifacts = [
     "src/touchstone/resources/briefs/*.md",
+    "src/touchstone/resources/evaluation/**/*.toml",
     "src/touchstone/resources/profiles/*.toml",
 ]
 

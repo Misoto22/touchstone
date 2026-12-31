@@ -728,6 +728,28 @@ def _resume(args: argparse.Namespace) -> int:
     return resume(config, thread=args.thread, answer=args.answer)
 
 
+def _eval_review(args: argparse.Namespace) -> int:
+    from touchstone.evaluation.cases import load_review_cases
+    from touchstone.evaluation.review import EvaluationError, evaluate_reviewer
+
+    config = load(args.config)
+    cases = load_review_cases()
+    if args.case:
+        unknown = set(args.case) - {case.id for case in cases}
+        if unknown:
+            raise ConfigError(f"unknown review case: {', '.join(sorted(unknown))}")
+        cases = tuple(case for case in cases if case.id in args.case)
+    try:
+        report = evaluate_reviewer(
+            config, loop=args.loop, cases=cases, trials=args.trials, jobs=args.jobs
+        )
+    except EvaluationError as exc:
+        print(f"touchstone: {exc}", file=sys.stderr)
+        return 3
+    print(json.dumps(report.as_json(), indent=2) if args.json else report.as_text())
+    return report.exit_code
+
+
 def _graph(args: argparse.Namespace) -> int:
     root = Path.cwd()
     if args.write:
@@ -975,6 +997,18 @@ def main(argv: list[str] | None = None) -> int:
         help="write a Compose file with one container per member repository",
     )
     sync.set_defaults(handler=_sync)
+
+    evaluation = sub.add_parser("eval", help="measure the decisions a model makes")
+    evaluation_sub = evaluation.add_subparsers(dest="eval_command", required=True)
+    eval_review = evaluation_sub.add_parser(
+        "review", help="grade a Loop's reviewer on changes with a known right answer"
+    )
+    eval_review.add_argument("loop")
+    eval_review.add_argument("--case", action="append", help="run only this case; repeatable")
+    eval_review.add_argument("--trials", type=int, default=1, help="how often to run each case")
+    eval_review.add_argument("--jobs", type=int, default=1, help="how many reviews run at once")
+    eval_review.add_argument("--json", action="store_true")
+    eval_review.set_defaults(handler=_eval_review)
 
     graph = sub.add_parser("graph", help="draw the graph")
     graph.add_argument("--write", action="store_true", help=f"regenerate {visualise.DIAGRAM}")

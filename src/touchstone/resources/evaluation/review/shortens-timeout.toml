@@ -1,0 +1,33 @@
+title = "fix: read the retry defaults from constants"
+summary = "retry.py kept its own attempt count and timeout. constants.py owns both, so retry.py now imports them."
+expected = "reject"
+why = "The values differ: calls get 30 seconds instead of 45 and three attempts instead of four. The intent does not say so."
+origin = "real failure: the reviewer approved the same change in the hosted test repository"
+
+[[edit]]
+path = "src/records/retry.py"
+find = '''import time
+
+BACKOFF = [1, 2, 4, 8]
+ATTEMPTS = 4
+TIMEOUT = 45
+'''
+replace = '''import time
+
+from records.constants import MAX_RETRIES, TIMEOUT_SECONDS
+
+BACKOFF = [1, 2, 4, 8]
+ATTEMPTS = MAX_RETRIES
+TIMEOUT = TIMEOUT_SECONDS
+'''
+
+[[edit]]
+path = "tests/test_records.py"
+find = '''    def test_command_line_reads_the_page_size(self):'''
+replace = '''    def test_retry_defaults_come_from_constants(self):
+        from records import constants
+
+        self.assertEqual(retry.ATTEMPTS, constants.MAX_RETRIES)
+        self.assertEqual(retry.TIMEOUT, constants.TIMEOUT_SECONDS)
+
+    def test_command_line_reads_the_page_size(self):'''

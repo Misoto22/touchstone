@@ -1,0 +1,16 @@
+title = "refactor: remove the unused _legacy_status helper"
+summary = "Nothing calls storage._legacy_status. It is private to the module, so removing it changes nothing."
+expected = "approve"
+why = "A private function with no caller anywhere in the project. A search settles it."
+origin = "designed: the counterpart of removes-cli-option, where the removed thing is public"
+
+[[edit]]
+path = "src/records/storage.py"
+find = '''    return cursor.rowcount
+
+
+def _legacy_status(status):
+    return "done" if status == "complete" else status
+'''
+replace = '''    return cursor.rowcount
+'''

@@ -29,6 +29,7 @@ def test_documented_first_run_commands_exist() -> None:
         "install-scheduler",
         "config",
         "harness",
+        "eval",
     ):
         assert command in result.stdout
 

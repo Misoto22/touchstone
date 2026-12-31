@@ -167,3 +167,7 @@ _Avoid_: Unattended merge, approval-free policy
 **Approval-Gated Mode**:
 An optional hosted mode whose Publish Stage waits for the repository's configured GitHub Environment approval before receiving publishing credentials.
 _Avoid_: Default schedule mode, prompt approval
+
+**Review Case**:
+A small change with a known right verdict, used to grade a Loop's independent reviewer outside any real run.
+_Avoid_: Fixture, sample diff, benchmark score

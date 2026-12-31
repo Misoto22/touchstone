@@ -118,4 +118,6 @@ def test_built_wheel_runs_without_the_source_checkout(tmp_path: Path) -> None:
     with zipfile.ZipFile(wheel) as archive:
         names = archive.namelist()
     assert "touchstone/resources/briefs/code-audit.md" in names
+    assert "touchstone/resources/evaluation/project.toml" in names
+    assert "touchstone/resources/evaluation/review/removes-cli-option.toml" in names
     assert any(name.endswith(".dist-info/licenses/LICENSE") for name in names)

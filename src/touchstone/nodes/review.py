@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from string import Template
 from typing import Any, Literal
 
 from touchstone import cooldown
@@ -122,6 +123,12 @@ def _reviewable_diff(context, worktree: str, base: str) -> _Reviewable:  # type:
     return _Reviewable(diff=diff)
 
 
+def brief(loop) -> str:  # type: ignore[no-untyped-def]
+    """The instructions this Loop's reviewer works from, before any change is added."""
+
+    return Template(loop.review_prompt()).safe_substitute(dict(loop.context))
+
+
 def run(state: dict[str, Any]) -> dict[str, Any]:
     context = current()
     loop = context.loop(state["loop"])
@@ -139,16 +146,12 @@ def run(state: dict[str, Any]) -> dict[str, Any]:
         except HarnessResolutionError as exc:
             return {"verdict": "blocked", "verdict_reason": exc.detail}
 
-    from string import Template
-
-    brief = Template(loop.review_prompt()).safe_substitute(dict(loop.context))
-
     reviewable = _reviewable_diff(context, worktree, base)
     if reviewable.refusal:
         return {"verdict": "skipped", "verdict_reason": reviewable.refusal}
     finding = state.get("finding", {})
     prompt = context.harness_prompt() + (
-        f"{brief}\n\n## The change under review\n\n### Stated intent\n\n"
+        f"{brief(loop)}\n\n## The change under review\n\n### Stated intent\n\n"
         f"{finding.get('title', '')} — {finding.get('summary', '')}\n\n"
         f"### Diff\n\n```diff\n{reviewable.diff}\n```"
     )
