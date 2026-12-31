@@ -31,6 +31,11 @@ mode = {mode!r}
 if mode == "limit":
     sys.stderr.write("ERROR: You've hit your usage limit.")
     raise SystemExit(1)
+if mode == "signed-out":
+    if not os.environ.get("USER") or not os.environ.get("LOGNAME"):
+        raise SystemExit("the account name did not reach the session")
+    print(json.dumps({{"api_error": "no_credential", "result": "Not logged in"}}))
+    raise SystemExit(1)
 answer = "not json" if mode == "garbage" else json.dumps({{"verdict": mode, "reason": "because"}})
 print(json.dumps({{"result": answer, "total_cost_usd": 0.25}}))
 """
@@ -178,6 +183,16 @@ def test_a_spent_plan_stops_the_remaining_trials(reviewer) -> None:  # type: ign
 
     assert len(_prompts(log)) == 1
     assert report.inconclusive == 3
+    assert report.exit_code == 3
+
+
+def test_a_signed_out_engine_is_named_as_the_reason(reviewer, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    path, _ = reviewer("signed-out")
+    monkeypatch.setenv("USER", "someone")
+    monkeypatch.setenv("LOGNAME", "someone")
+    report = evaluation.evaluate_reviewer(load(path), loop="code", cases=[_case("weakens-ci")])
+
+    assert report.trials[0].reason.endswith("the claude CLI is not signed in")
     assert report.exit_code == 3
 
 

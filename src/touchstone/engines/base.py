@@ -24,6 +24,9 @@ _RUNTIME_ENVIRONMENT = {
     "LANG",
     "LC_ALL",
     "LC_CTYPE",
+    # Claude Code finds a subscription login in the macOS keychain by account
+    # name. Without these it reports that nobody is signed in.
+    "LOGNAME",
     "NO_PROXY",
     "PATH",
     "SSL_CERT_DIR",
@@ -33,6 +36,7 @@ _RUNTIME_ENVIRONMENT = {
     "TMP",
     "TMPDIR",
     "TZ",
+    "USER",
     "http_proxy",
     "https_proxy",
     "no_proxy",

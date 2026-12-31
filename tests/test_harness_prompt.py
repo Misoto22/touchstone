@@ -53,7 +53,8 @@ def test_reviewer_receives_the_same_resolved_harness_header(monkeypatch) -> None
     engine = SimpleNamespace(
         name="codex",
         review=lambda prompt, **_kwargs: (
-            prompts.append(prompt) or SimpleNamespace(ok=False, cost=0.0, limited=None)
+            prompts.append(prompt)
+            or SimpleNamespace(ok=False, cost=0.0, limited=None, blocked=None)
         ),
     )
     context = SimpleNamespace(

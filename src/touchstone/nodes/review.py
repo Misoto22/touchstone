@@ -160,6 +160,8 @@ def run(state: dict[str, Any]) -> dict[str, Any]:
     session = engine.review(prompt, worktree=worktree, schema=SCHEMA, model=loop.model)
     if not session.ok:
         failure = f"the {engine.name} review session failed"
+        if session.blocked:
+            failure += f": {session.blocked}"
         if session.limited is not None:
             cooldown.pause(context.config, loop.name, session.limited)
             failure += f": {session.limited.reason}"

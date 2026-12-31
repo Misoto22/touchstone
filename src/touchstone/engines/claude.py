@@ -105,7 +105,7 @@ class ClaudeEngine:
         self._exec.run(["rm", "-f", settings_path], timeout=30)
         transcript = result.stdout + result.stderr
         keep(self._config.state_dir, "engine-author.log", transcript)
-        blocked = blocked_reason(transcript)
+        blocked = _signed_out(result.stdout) or blocked_reason(transcript)
         cost, _ = _payload(result.stdout)
         return Session(
             blocked=blocked,
@@ -145,8 +145,10 @@ class ClaudeEngine:
             env=self._model_environment(),
         )
         cost, text = _payload(result.stdout)
+        blocked = _signed_out(result.stdout)
         return Session(
-            ok=result.ok and bool(text.strip()),
+            blocked=blocked,
+            ok=result.ok and blocked is None and bool(text.strip()),
             text=text,
             cost=cost,
             timed_out=result.timed_out,
@@ -156,6 +158,21 @@ class ClaudeEngine:
 
     def __repr__(self) -> str:  # pragma: no cover - debugging aid
         return f"ClaudeEngine(model={self._engine.model!r}, at={self._exec.where!r})"
+
+
+def _signed_out(raw: str) -> str | None:
+    """A fixed phrase when the CLI had no credential, since that has one remedy.
+
+    Read from the envelope's own field. The result text beside it is written by
+    a model whenever a session does run, so it proves nothing.
+    """
+    try:
+        payload = json.loads(raw)
+    except (json.JSONDecodeError, TypeError):
+        return None
+    if isinstance(payload, dict) and payload.get("api_error") == "no_credential":
+        return "the claude CLI is not signed in"
+    return None
 
 
 def _payload(raw: str) -> tuple[float | None, str]:
