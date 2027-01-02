@@ -129,7 +129,7 @@ enum Fixture {
         if let site = value("-cloudflare-site") { places.append(.cloudflareSite(site)) }
         let plain: [(String, Place)] = [
             ("-results", .results), ("-history", .history), ("-shelves", .shelves), ("-simulators", .simulators), ("-apps", .apps), ("-automations", .automations), ("-models", .models), ("-usage", .usage), ("-local", .local(.models)), ("-pictures", .local(.pictures)),
-            ("-dependencies", .dependencies), ("-conventions", .conventions(project)), ("-runners", .runners), ("-worktrees", .worktrees(project ?? "lantern")), ("-search", .search), ("-deployments", .deployments), ("-releases", .releases), ("-websites", .websites), ("-cloudflare", .cloudflare), ("-meter", .cloudflareMeter("Harbour", value("-meter") ?? "workers-cpu")),
+            ("-dependencies", .dependencies), ("-conventions", .conventions(project)), ("-kit", .kit(project)), ("-runners", .runners), ("-worktrees", .worktrees(project ?? "lantern")), ("-search", .search), ("-deployments", .deployments), ("-releases", .releases), ("-websites", .websites), ("-cloudflare", .cloudflare), ("-meter", .cloudflareMeter("Harbour", value("-meter") ?? "workers-cpu")),
         ]
         return places + plain.filter { has($0.0) }.map(\.1)
     }

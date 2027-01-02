@@ -31,6 +31,7 @@ struct SettingsSheet: View {
                         LabeledContent { Text(projects.flatMap(\.repositories).count { !$0.agents.isEmpty }, format: .number) } label: { SettingLabel("Automation", "sparkles", .blue) }
                     }
                     NavigationLink { Page(name: Text("Providers"), refresh: app.readProviders) { ProvidersSettings() }.navigationTitle("Providers") } label: { SettingLabel("Providers", "cpu", .amber) }
+                    NavigationLink { KitPage().navigationTitle("Skills and MCP") } label: { SettingLabel("Skills and MCP", "puzzlepiece.extension", .blue) }
                     way("Conventions", "ruler", .green, to: .conventions(), in: .projects)
                 }
                 Section("About") {

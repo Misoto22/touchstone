@@ -36,6 +36,27 @@ final class PagesTests: XCTestCase {
         see("Within the plan")
     }
 
+    func testSkillsAndServersAreSharedOnlyAfterALook() {
+        open("-kit")
+        see("Connectors of Claude")
+        app.staticTexts["Mail"].firstMatch.tap()
+        see("Skills it brings")
+        see("find-a-thread")
+        see("Give it to Codex too")
+        tap("Close")
+        tap("Skills")
+        tap("Look at them")
+        see("The folders of now are moved")
+        see("Share 5")
+        app.switches["translate"].firstMatch.tap()
+        see("Share 4")
+        tap("Cancel")
+        app.staticTexts["release-notes"].firstMatch.tap()
+        see("Another version")
+        tap("Use the shared one")
+        see("What is there now is kept in a copy.")
+    }
+
     func testAnEarlierVersionRunsAgainOnlyAfterAQuestion() {
         open("-tab", "ops", "-cloudflare-worker", "w4")
         see("harbour-api")

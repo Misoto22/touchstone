@@ -59,6 +59,8 @@ enum Place: Hashable, Codable {
     case steward(String)
     /// How work is named and what is enforced. Without a project, for all of them.
     case conventions(String? = nil)
+    /// The MCP servers and skills, of one project or of all.
+    case kit(String? = nil)
     /// Where the CI runs.
     case runners
     case runnerHost(String)
@@ -119,6 +121,7 @@ final class AppModel {
     private(set) var automations = Loaded<Automations>()
     private(set) var helpers = Loaded<[CiHelper]>()
     private(set) var conventions = Loaded<Conventions>()
+    private(set) var kit = Loaded<Kit>()
     private(set) var runners = Loaded<Runners>()
     private(set) var deployed = Loaded<[Deployed]>()
     private(set) var releases = Loaded<Releases>()
@@ -302,7 +305,7 @@ final class AppModel {
         shells = Shells()
         (projects, runs, results, control) = (Loaded(), Loaded(), Loaded(), Loaded())
         (providers, usages, vitals, outlook) = (Loaded(), [:], [:], .none)
-        (talks, conventions, runners, stewards, pulls, mails) = (Loaded(), Loaded(), Loaded(), [:], [:], [:])
+        (talks, conventions, kit, runners, stewards, pulls, mails) = (Loaded(), Loaded(), Loaded(), Loaded(), [:], [:], [:])
         (deployed, studios, uses, trees, aside) = (Loaded(), Loaded(), [:], [:], nil)
         (releases, websites, cloudflare, lasting) = (Loaded(), Loaded(), Loaded(), Loaded())
         (cloudflareWorkers, cloudflareSites) = ([:], [:])
@@ -381,6 +384,7 @@ final class AppModel {
     }
     func readHelpers() async { await read(.helpers) }
     func readConventions() async { await read(.conventions) }
+    func readKit() async { await read(.kit) }
     func readRunners() async { await read(.runners) }
     func readCloudflare() async { await read(.cloudflare) }
     func readCloudflareWorker(_ id: String) async { await read(.cloudflareWorker(id: id)) }
@@ -473,6 +477,13 @@ final class AppModel {
         case .holdModel: await read(.locals)
         default: break
         }
+    }
+
+    /// Changes what agents have at hand, and then reads it again.
+    func changeKit(_ deed: Deed) async throws {
+        guard let client else { return }
+        try await client.perform(deed)
+        await readKit()
     }
 
     func automation(_ id: String) -> Automation? { automations.value?.automations.first { $0.id == id } }
@@ -607,6 +618,7 @@ final class AppModel {
         case .automations: Shown(self, \.automations) { if case .automations(let it) = $0 { it } else { nil } }
         case .helpers: Shown(self, \.helpers) { if case .helpers(let it) = $0 { it.helpers } else { nil } }
         case .conventions: Shown(self, \.conventions) { if case .conventions(let it) = $0 { it } else { nil } }
+        case .kit: Shown(self, \.kit) { if case .kit(let it) = $0 { it } else { nil } }
         case .runners: Shown(self, \.runners) { if case .runners(let it) = $0 { it } else { nil } }
         case .deployed: Shown(self, \.deployed) { if case .deployed(let it) = $0 { it } else { nil } }
         case .releases: Shown(self, \.releases) { if case .releases(let it) = $0 { it } else { nil } }

@@ -214,6 +214,20 @@ class Host:
         new.write_text(json.dumps(dict(kept, commands=told)))
         new.replace(self.known)
 
+    def meet(self, servers):
+        """Keep how its MCP servers stand, which it says when it takes up something."""
+        try:
+            kept = json.loads(self.known.read_text())
+        except (OSError, ValueError):
+            return
+        about = [{key: str(each.get(key) or "") for key in ("name", "status")} for each in servers]
+        if about == kept.get("servers"):
+            return
+        new = self.known.with_suffix("." + str(os.getpid()))
+        new.touch(mode=0o600)
+        new.write_text(json.dumps(dict(kept, servers=about)))
+        new.replace(self.known)
+
     def hear(self):
         """Take in what the program says until it ends."""
         for line in self.program.stdout:
@@ -239,6 +253,8 @@ class Host:
             else:
                 self.log.write(line)
                 self.follow(kind, told)
+                if kind == "system" and told.get("subtype") == "init":
+                    self.meet(told.get("mcp_servers") or ())
         self.ending = True
 
     def write(self, event):

@@ -19,7 +19,7 @@ struct Tech: Hashable {
     /// Nil where nothing is known by that name. A version after the name, as in `Next.js 16`, makes no difference.
     init?(_ name: String) {
         let plain = name.lowercased()
-        if let known = Self.known[plain] ?? Self.known[plain.replacing(/\ \d+$/, with: "")] {
+        if let known = Self.known[plain] ?? Self.known[plain.replacing(/\ \d+$/, with: "")] ?? Self.services[plain] {
             (mark, colour) = known
         } else if let known = PackageMarks.mark(plain) {
             (mark, colour) = (.picture(known.picture), known.colour)
@@ -37,6 +37,17 @@ struct Tech: Hashable {
         case .symbol(let name): Image(systemName: name)
         }
     }
+
+    /// What agents are connected to, as its makers call it.
+    private static let services: [String: (Mark, UInt32?)] = [
+        "gmail": (.picture("gmail"), 0xEA4335), "google drive": (.picture("googledrive"), 0x4285F4), "google calendar": (.picture("googlecalendar"), 0x4285F4),
+        "spotify": (.picture("spotify"), 0x1DB954), "uber": (.picture("uber"), nil), "uber eats": (.picture("ubereats"), 0x06A94D), "xero": (.picture("xero"), 0x13B5EA),
+        "indeed": (.picture("indeed"), 0x2557D6), "figma": (.picture("figma"), 0xF24E1E), "notion": (.picture("notion"), nil), "linear": (.picture("linear"), 0x5E6AD2),
+        "slack": (.picture("slack"), 0xB0407A), "asana": (.picture("asana"), 0xF06A6A), "atlassian": (.picture("atlassian"), 0x2684FF), "clickup": (.picture("clickup"), 0x7B68EE),
+        "canva": (.picture("canva"), 0x00B5BD), "airtable": (.picture("airtable"), 0x18BFFF), "hubspot": (.picture("hubspot"), 0xFF7A59), "posthog": (.picture("posthog"), nil),
+        "obs": (.picture("obsstudio"), nil), "lightroom": (.picture("adobelightroom"), 0x2D9CDB), "cloudflare developer platform": (.picture("cloudflare"), 0xF38020),
+        "claude docs": (.picture("claude"), 0xD97757), "anthropic economic index": (.picture("anthropic"), nil),
+    ]
 
     private static let known: [String: (Mark, UInt32?)] = [
         "python": (.picture("python"), 0x3776AB), "pip": (.picture("python"), 0x3776AB), "fastapi": (.picture("fastapi"), 0x009688), "django": (.picture("django"), 0x2BA977),

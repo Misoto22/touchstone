@@ -253,6 +253,12 @@ private struct Workshop: View {
                 }
                 .buttonStyle(Pressable())
             }
+            NavigationLink(value: Place.kit(project.name)) {
+                Row(title: Text("Skills and MCP"), way: .on) { WorkIcon(symbol: "puzzlepiece.extension", tint: Hue.gray.tint, size: Space.icon) } detail: {
+                    Text("What its sessions have at hand").oneLine()
+                } end: {} under: {}
+            }
+            .buttonStyle(Pressable())
             NavigationLink(value: Place.conventions(project.name)) {
                 Row(title: Text("Conventions"), way: .on) { WorkIcon(symbol: "checkmark.shield", tint: Hue.gray.tint, size: Space.icon) } detail: {
                     Awaited(rules.map { Text(verbatim: [$0.branch, $0.checks.beforeEnd].filter { !$0.isEmpty }.joined(separator: " · ")) } ?? (app.conventions.trouble == nil ? nil : Text("Could not be read")), width: 140).font(.code(.footnote)).oneLine()

@@ -63,6 +63,7 @@ struct PlacePage: View {
         case .mailThread(let key, let pair): MailThreadPage(key: key, pair: pair)
         case .steward(let project): StewardPage(project: project)
         case .conventions(let project): ConventionsPage(project: project)
+        case .kit(let project): KitPage(project: project)
         case .runners: RunnersPage()
         case .runnerHost(let host): RunnerHostPage(host: host)
         case .deployments: DeploymentsPage()

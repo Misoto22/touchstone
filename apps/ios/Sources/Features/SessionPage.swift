@@ -19,6 +19,7 @@ struct SessionPage: View {
     @State private var attachments = Attachments()
     @State private var mode = MannerMode.edits
     @State private var usesChrome = false
+    @State private var switches: KitSwitches?
     @State private var name = ""
     @State private var effort = ""
     /// Nil: who worked in it until now. Another one takes it over in a new session.
@@ -268,10 +269,15 @@ struct SessionPage: View {
     private var isHandedOver: Bool { provider != nil && provider != reader.key.provider }
 
     private var composer: some View {
-        Composer(wording: wording, place: hintPlace, attachments: attachments, chrome: (provider ?? reader.key.provider) == "claude" ? $usesChrome : nil, prompt: isHandedOver ? "\(ProviderLook.name(provider ?? "")) takes over, and knows what was said" : talk?.isElsewhere == true ? "Goes in when the other window is done" : "Reply", stop: reader.isRunning ? { await halt() } : nil, canWait: canWait, earlier: { reader.saidBefore }, begins: Binding { app.writesIn == way } set: { if !$0, app.writesIn == way { app.writesIn = nil } }, ready: isHandedOver || isBusy || !isSettled ? nil : Opening(text: "", mode: mode, name: name, effort: effort, chrome: usesChrome), getReady: { try? await app.client?.perform(.ready(machine: reader.key.machine, to: reader.key, opening: $0)) }, send: send) {
+        Composer(wording: wording, place: hintPlace, attachments: attachments, chrome: (provider ?? reader.key.provider) == "claude" ? $usesChrome : nil, kit: kit, prompt: isHandedOver ? "\(ProviderLook.name(provider ?? "")) takes over, and knows what was said" : talk?.isElsewhere == true ? "Goes in when the other window is done" : "Reply", stop: reader.isRunning ? { await halt() } : nil, canWait: canWait, earlier: { reader.saidBefore }, begins: Binding { app.writesIn == way } set: { if !$0, app.writesIn == way { app.writesIn = nil } }, ready: isHandedOver || isBusy || !isSettled ? nil : Opening(text: "", mode: mode, name: name, effort: effort, chrome: usesChrome, switches: switches), getReady: { try? await app.client?.perform(.ready(machine: reader.key.machine, to: reader.key, opening: $0)) }, send: send) {
             ModeChip(mode: $mode)
             ModelChip(providers: app.providers.value ?? [], place: place, provider: Binding { provider ?? reader.key.provider } set: { provider = $0 }, name: $name, effort: $effort)
         }
+    }
+
+    private var kit: KitChoice? {
+        let provider = provider ?? reader.key.provider
+        return KitChoice.isFor(provider) ? KitChoice(project: talk.flatMap { app.project(called: $0.project)?.name } ?? "", machine: reader.key.machine, provider: provider, own: $switches) : nil
     }
 
     private var hintPlace: HintPlace? { talk.map { HintPlace(machine: reader.key.machine, folder: $0.folder, session: reader.key.id, hasCommands: (provider ?? reader.key.provider) == "claude") } }
@@ -281,6 +287,7 @@ struct SessionPage: View {
         guard !isSettled, let session = reader.session else { return }
         (mode, name, effort, isSettled) = (MannerMode(known: session.mode), session.model ?? "", session.effort ?? "", true)
         usesChrome = session.usesChrome == true
+        switches = session.switches
     }
 
     private func send(_ words: String, later: Bool) async -> Bool {
@@ -294,7 +301,7 @@ struct SessionPage: View {
         }
         defer { joining = nil }
         var done: Done?
-        problem = await whyRefused { done = try await client.perform(.say(to: reader.key, opening: Opening(text: words, files: attachments.given, mode: mode, name: name, effort: effort, chrome: usesChrome, later: later))) }
+        problem = await whyRefused { done = try await client.perform(.say(to: reader.key, opening: Opening(text: words, files: attachments.given, mode: mode, name: name, effort: effort, chrome: usesChrome, switches: switches, later: later))) }
         if problem != nil { withAnimation(Moves.choice) { reader.sent = nil } }
         guard problem == nil else { return false }
         // Where it waits for its turn, it stands among those that wait.
@@ -307,7 +314,7 @@ struct SessionPage: View {
 
     private func handOver(_ words: String, _ client: Client) async -> Bool {
         let next = provider ?? ""
-        var opening = Opening(text: words, files: attachments.given, mode: mode, name: name, effort: effort, provider: next), opened: Done?
+        var opening = Opening(text: words, files: attachments.given, mode: mode, name: name, effort: effort, switches: switches, provider: next), opened: Done?
         opening.after = .init(provider: reader.key.provider, id: reader.key.id)
         problem = await whyRefused { opened = try await client.perform(.begin(machine: reader.key.machine, opening: opening)) }
         guard problem == nil else { return false }

@@ -38,6 +38,8 @@ struct Composer<Chips: View>: View {
     var attachments: Attachments?
     /// Whether the agent may use Chrome. Nil where it cannot.
     var chrome: Binding<Bool>?
+    /// What it has at hand. Nil where nothing of it can be chosen.
+    var kit: KitChoice?
     var prompt: LocalizedStringResource
     /// An agent works now, and can be stopped.
     var stop: (() async -> Void)?
@@ -114,7 +116,7 @@ struct Composer<Chips: View>: View {
 
     @ViewBuilder
     private var writing: some View {
-        if let attachments { AttachMenu(attachments: attachments, chrome: chrome) }
+        if let attachments { AttachMenu(attachments: attachments, chrome: chrome, kit: kit) }
         ScrollView(.horizontal) { HStack(spacing: 6) {
                 if let chrome, chrome.wrappedValue {
                     Button { withAnimation(Moves.choice) { chrome.wrappedValue = false } } label: {

@@ -5,6 +5,7 @@ pub mod changes;
 pub mod cloudflare;
 pub mod control;
 pub mod conventions;
+pub mod kit;
 pub mod models;
 pub mod outside;
 pub mod projects;

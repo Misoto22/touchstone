@@ -22057,6 +22057,774 @@
           }
         }
       }
+    },
+    "Skills and MCP" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skills 和 MCP"
+          }
+        }
+      }
+    },
+    "For this session alone, from your next message on." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只用于这个会话，从下一条消息开始生效。"
+          }
+        }
+      }
+    },
+    "MCP servers" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MCP 服务器"
+          }
+        }
+      }
+    },
+    "Skills" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skills"
+          }
+        }
+      }
+    },
+    "For all agents" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "所有 agent 共用"
+          }
+        }
+      }
+    },
+    "Add an MCP server" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加 MCP 服务器"
+          }
+        }
+      }
+    },
+    "%lld skills were not used in 90 days" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 个 skill 90 天没用过"
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld skill was not used in 90 days"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld skills were not used in 90 days"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Each of them is described to the agent in every session" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每次会话都要向 agent 介绍它们"
+          }
+        }
+      }
+    },
+    "No skills yet" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "还没有 skill"
+          }
+        }
+      }
+    },
+    "Put a folder with a SKILL.md into ~/.claude/skills or ~/.agents/skills on a machine." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在某台机器的 ~/.claude/skills 或 ~/.agents/skills 里放一个带 SKILL.md 的文件夹。"
+          }
+        }
+      }
+    },
+    "Not used" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没用过"
+          }
+        }
+      }
+    },
+    "%lld times" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 次"
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "once"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld times"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Off in the settings of its agent" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在它自己的 agent 设置里已关闭"
+          }
+        }
+      }
+    },
+    "From your account at claude.ai" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "来自你的 claude.ai 账号"
+          }
+        }
+      }
+    },
+    "Not started yet" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "还没启动过"
+          }
+        }
+      }
+    },
+    "Wants you to sign in" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要你登录"
+          }
+        }
+      }
+    },
+    "Did not start" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没能启动"
+          }
+        }
+      }
+    },
+    "Where it is" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在哪里"
+          }
+        }
+      }
+    },
+    "The shared list" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "共用列表"
+          }
+        }
+      }
+    },
+    "Remove %@ from all agents?" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从所有 agent 里移除 %@？"
+          }
+        }
+      }
+    },
+    "Give it to all agents" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "给所有 agent 用"
+          }
+        }
+      }
+    },
+    "On every machine, in Claude Code and Codex" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每台机器上的 Claude Code 和 Codex"
+          }
+        }
+      }
+    },
+    "Connect it in the settings of claude.ai." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 claude.ai 的设置里连接它。"
+          }
+        }
+      }
+    },
+    "Type /mcp in Claude Code on that machine and sign in there. Your login stays with it." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在那台机器的 Claude Code 里输入 /mcp 登录。登录信息只留在那里。"
+          }
+        }
+      }
+    },
+    "Write NAME=value into ~/.config/touchstone/tools.env on that machine, readable by you alone (chmod 600)." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在那台机器的 ~/.config/touchstone/tools.env 里写 NAME=value，并设成只有你能读（chmod 600）。"
+          }
+        }
+      }
+    },
+    "Claude Code could not start it the last time. Try its command in the terminal of that machine." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上次 Claude Code 没能启动它。在那台机器的终端里试一下它的命令。"
+          }
+        }
+      }
+    },
+    "New MCP server" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新的 MCP 服务器"
+          }
+        }
+      }
+    },
+    "Change the MCP server" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "修改 MCP 服务器"
+          }
+        }
+      }
+    },
+    "Variable with the token" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "存放 token 的变量"
+          }
+        }
+      }
+    },
+    "Variables it needs" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要的变量"
+          }
+        }
+      }
+    },
+    "Only the names of variables, never a key. Their values stand in ~/.config/touchstone/tools.env on each machine." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只写变量名，不要写密钥。值放在每台机器的 ~/.config/touchstone/tools.env 里。"
+          }
+        }
+      }
+    },
+    "What its sessions have at hand" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "它的会话能用什么"
+          }
+        }
+      }
+    },
+    "What the agents have at hand" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "agent 能用什么"
+          }
+        }
+      }
+    },
+    "Turn them off" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全部关掉"
+          }
+        }
+      }
+    },
+    "Connectors of Claude" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude 的 connector"
+          }
+        }
+      }
+    },
+    "Only in one agent" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只在某个 agent 里"
+          }
+        }
+      }
+    },
+    "%lld tools" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 个工具"
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld tool"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld tools"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld skills are not shared yet" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 个 skill 还没共用"
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld skill is not shared yet"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld skills are not shared yet"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Kept in Touchstone, every agent on every machine has them" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "放进 Touchstone 后，每台机器上的每个 agent 都能用"
+          }
+        }
+      }
+    },
+    "Look at them" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "看一下"
+          }
+        }
+      }
+    },
+    "From MCP servers" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MCP 服务器自带"
+          }
+        }
+      }
+    },
+    "Only on some machines" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只在部分机器上"
+          }
+        }
+      }
+    },
+    "Differs on %lld machines" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 台机器上不一样"
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Differs on one machine"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Differs on %lld machines"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Another one has this name" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已有同名的另一个"
+          }
+        }
+      }
+    },
+    "Skills it brings" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自带的 skill"
+          }
+        }
+      }
+    },
+    "Use the shared one" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "改用共用的"
+          }
+        }
+      }
+    },
+    "Use the shared one on this machine? What is there now is kept in a copy." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这台机器改用共用的？现有内容会先留一份备份。"
+          }
+        }
+      }
+    },
+    "Give it to Codex too" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "也给 Codex 用"
+          }
+        }
+      }
+    },
+    "Claude keeps its connector, Codex signs in by itself" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude 继续用 connector，Codex 自己登录一次"
+          }
+        }
+      }
+    },
+    "For Codex, run codex mcp login %@ in the terminal of that machine." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codex 需要登录：在那台机器的终端运行 codex mcp login %@。"
+          }
+        }
+      }
+    },
+    "Another version" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "另一个版本"
+          }
+        }
+      }
+    },
+    "The shared one" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "共用的版本"
+          }
+        }
+      }
+    },
+    "Something else keeps it up to date, from %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "由别的程序负责更新，来自 %@"
+          }
+        }
+      }
+    },
+    "Claude Code and Codex have different versions of it on one machine. The one of Claude Code is kept." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同一台机器上 Claude Code 和 Codex 的版本不同，会保留 Claude Code 的那份。"
+          }
+        }
+      }
+    },
+    "No longer share it" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不再共用"
+          }
+        }
+      }
+    },
+    "A copy stays on each machine, aside" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每台机器会另外留一份备份"
+          }
+        }
+      }
+    },
+    "Share skills" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "共用 skills"
+          }
+        }
+      }
+    },
+    "Share %lld" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "共用 %lld 个"
+          }
+        }
+      }
+    },
+    "They are kept once, in the settings of Touchstone." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只存一份，放在 Touchstone 的配置里。"
+          }
+        }
+      }
+    },
+    "Claude Code and Codex on every machine get them from there." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每台机器上的 Claude Code 和 Codex 都从那里取用。"
+          }
+        }
+      }
+    },
+    "The folders of now are moved to ~/.local/state/touchstone/before, and not deleted." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "现有文件夹会移到 ~/.local/state/touchstone/before，不会删除。"
+          }
+        }
+      }
+    },
+    "Where a machine has another version, it stays until you say so there." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "某台机器上有不同版本时先保留，等你在那里确认再换。"
+          }
+        }
+      }
+    },
+    "Share it" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "共用"
+          }
+        }
+      }
+    },
+    "In every agent, on every machine" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每台机器、每个 agent 都能用"
+          }
+        }
+      }
+    },
+    "Needs %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "缺少 %@"
+          }
+        }
+      }
+    },
+    "%lld skills" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld skill"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld skills"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 个 skill"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

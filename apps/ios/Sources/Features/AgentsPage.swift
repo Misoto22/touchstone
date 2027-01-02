@@ -22,6 +22,7 @@ struct AgentsPage: View {
                     way(.models, "Models", "cpu", Text("Which models work in each project"))
                     way(.local(.pictures), "Pictures", "photo.on.rectangle.angled", Text("What is drawn now, and everything that was made"))
                     way(.usage, "Usage", "chart.bar.xaxis", Text("Tokens, and what the APIs would charge"))
+                    way(.kit(), "Skills and MCP", "puzzlepiece.extension", Text("What the agents have at hand"))
                     way(.conventions(), "Conventions", "checkmark.shield", Text("Names, prompts, and what is enforced"))
                 }
                 if runs.isEmpty, waiting == 0, app.projects.value != nil { EmptyScene("Nothing ran yet", systemImage: "checklist", description: Text("Set a task, or let the agents begin by themselves.")) }

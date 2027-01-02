@@ -151,6 +151,7 @@ extension AppModel {
             act("App releases", "bag", .page(.ops, [.releases])),
             act("Automations", "clock.arrow.2.circlepath", .page(.agents, [.automations])),
             act("Usage", "chart.bar.xaxis", .page(.agents, [.usage])),
+            act("Skills and MCP", "puzzlepiece.extension", .page(.agents, [.kit()])),
             act("Conventions", "checkmark.shield", .page(.agents, [.conventions()])),
             act("Simulators", "iphone", .page(.machines, [.simulators])),
         ]

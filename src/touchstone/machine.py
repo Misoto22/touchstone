@@ -85,6 +85,29 @@ def settings_directory() -> Path:
     return home / "touchstone"
 
 
+#: The owner may keep that folder in a repository of their own, and some files in it hold keys.
+_SHAREABLE = """# Only what holds no key. Name here what else you want to keep.
+/*
+!/.gitignore
+!/*.toml
+!/kit.json
+!/conventions.json
+!/skills/
+!/workflows/
+"""
+
+
+def keep_setting(name: str, text: str) -> None:
+    """Writes a file of the owner's settings, all of it or nothing."""
+    folder = settings_directory()
+    folder.mkdir(parents=True, exist_ok=True)
+    if not (folder / ".gitignore").exists():
+        (folder / ".gitignore").write_text(_SHAREABLE, encoding="utf-8")
+    fresh = folder / f"{name}.new"
+    fresh.write_text(text, encoding="utf-8")
+    fresh.replace(folder / name)
+
+
 def states_directory() -> Path:
     home = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state")
     return home / "touchstone"
