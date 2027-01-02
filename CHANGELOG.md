@@ -2,6 +2,17 @@
 
 All notable user-facing changes are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and releases use [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Entries above `0.1.3` are written by the `misoto22-release-bot` release pull request from the Conventional Commits merged into `main`; the entries below it were written by hand.
 
+## [1.0.0](https://github.com/Misoto22/touchstone/compare/v0.3.1...v1.0.0) (2027-01-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* **core:** work with the subscriptions of the owner, with an app for iPhone and Mac ([#106](https://github.com/Misoto22/touchstone/issues/106))
+
+### Features
+
+* **core:** work with the subscriptions of the owner, with an app for iPhone and Mac ([#106](https://github.com/Misoto22/touchstone/issues/106)) ([d2de286](https://github.com/Misoto22/touchstone/commit/d2de2869e561d3c4560f83c068dfab45272d030e))
+
 ## [0.3.1](https://github.com/Misoto22/touchstone/compare/v0.3.0...v0.3.1) (2026-10-28)
 
 
