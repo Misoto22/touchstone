@@ -311,7 +311,11 @@ def _asked_codex(place: Place, *questions: tuple[str, Any]) -> list[dict[str, An
                 process.stdin.write('{"method": "initialized"}\n')
     except OSError, subprocess.TimeoutExpired:
         # It may have ended before it was asked anything, and then has said why.
-        place.present(process.poll(), process.stdout.read(), "codex")
+        said = process.stdout.read()
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            # Its pipes close a little before it has ended.
+            process.wait(timeout=5)
+        place.present(process.returncode, said, "codex")
         raise Unread("the codex CLI ended without an answer") from None
     finally:
         timer.cancel()

@@ -68,12 +68,17 @@ def test_the_trial_says_whether_the_tests_pass(tools, repository):
     assert "exited with 1" in adopting.trial(tools)
 
 
+def ticking(clock):
+    """A clock that only the watching moves. Other threads go on sleeping for real."""
+    return SimpleNamespace(
+        monotonic=lambda: clock[0],
+        sleep=lambda seconds: clock.__setitem__(0, clock[0] + seconds),
+    )
+
+
 def test_projects_take_turns_and_one_that_fails_is_left_alone(tools, monkeypatch, capsys):
     clock, begun = [0.0], []
-    monkeypatch.setattr(watching.time, "monotonic", lambda: clock[0])
-    monkeypatch.setattr(
-        watching.time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds)
-    )
+    monkeypatch.setattr(watching, "time", ticking(clock))
     for name in ("recover", "take", "merge", "follow_up"):
         monkeypatch.setattr(runner, name, lambda tools: None)
 
@@ -101,10 +106,7 @@ def test_projects_take_turns_and_one_that_fails_is_left_alone(tools, monkeypatch
 
 def test_nothing_begins_before_the_sandbox_is_up(tools, monkeypatch):
     clock, begun = [0.0], []
-    monkeypatch.setattr(watching.time, "monotonic", lambda: clock[0])
-    monkeypatch.setattr(
-        watching.time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds)
-    )
+    monkeypatch.setattr(watching, "time", ticking(clock))
     sandbox = SimpleNamespace(check=lambda: "docker is not running" if clock[0] < 40 else "")
     for name in ("recover", "take", "merge", "follow_up"):
         monkeypatch.setattr(runner, name, lambda tools: None)
@@ -126,10 +128,7 @@ def test_watching_all_needs_a_project(home, capsys):
 
 def test_a_used_up_provider_stops_only_those_who_use_it(tools, monkeypatch):
     clock, begun = [0.0], []
-    monkeypatch.setattr(watching.time, "monotonic", lambda: clock[0])
-    monkeypatch.setattr(
-        watching.time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds)
-    )
+    monkeypatch.setattr(watching, "time", ticking(clock))
     for name in ("recover", "take", "merge", "follow_up"):
         monkeypatch.setattr(runner, name, lambda tools: None)
     monkeypatch.setattr(runner, "resume", lambda tools, run: begun.append("resumed") or {})
