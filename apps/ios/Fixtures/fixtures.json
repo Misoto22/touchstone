@@ -34838,5 +34838,450 @@
     "state": "waiting"
    }
   ]
+ },
+ "/v1/kit": {
+  "servers": [
+   {
+    "name": "docs",
+    "command": "",
+    "args": [],
+    "url": "https://docs.example/mcp",
+    "variables": [],
+    "bearer": ""
+   },
+   {
+    "name": "tracker",
+    "command": "",
+    "args": [],
+    "url": "https://tracker.example/mcp",
+    "variables": [],
+    "bearer": "TRACKER_TOKEN"
+   },
+   {
+    "name": "browser",
+    "command": "npx",
+    "args": [
+     "-y",
+     "browser-mcp"
+    ],
+    "url": "",
+    "variables": [],
+    "bearer": ""
+   }
+  ],
+  "usual": {
+   "servers": {},
+   "skills": {
+    "old-deploy": false
+   }
+  },
+  "projects": {
+   "lantern": {
+    "servers": {
+     "tracker": false
+    },
+    "skills": {}
+   }
+  },
+  "machines": [
+   {
+    "machine": "studio",
+    "problem": "",
+    "is_asked": true,
+    "servers": [
+     {
+      "name": "design",
+      "provider": "claude",
+      "line": "https://design.example/mcp",
+      "is_remote": true,
+      "command": "",
+      "args": [],
+      "is_whole": true,
+      "variables": [],
+      "bearer": "",
+      "has_login": false,
+      "is_off": false,
+      "state": "needs-auth",
+      "uses": 12,
+      "last": 1798675200.0,
+      "title": "",
+      "icon": "",
+      "tools": 0,
+      "skills": []
+     },
+     {
+      "name": "recorder",
+      "provider": "claude",
+      "line": "recorder-mcp",
+      "is_remote": false,
+      "command": "recorder-mcp",
+      "args": [],
+      "is_whole": true,
+      "variables": [
+       "RECORDER_PASSWORD"
+      ],
+      "bearer": "",
+      "has_login": false,
+      "is_off": false,
+      "state": "",
+      "uses": 4,
+      "last": 1797000000.0,
+      "title": "",
+      "icon": "",
+      "tools": 0,
+      "skills": []
+     },
+     {
+      "name": "claude.ai Mail",
+      "provider": "claude",
+      "line": "https://mail.example/mcp",
+      "is_remote": true,
+      "command": "",
+      "args": [],
+      "is_whole": true,
+      "variables": [],
+      "bearer": "",
+      "has_login": false,
+      "is_off": false,
+      "state": "connected",
+      "uses": null,
+      "last": null,
+      "title": "Mail",
+      "icon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAAuElEQVR42u3a2w2AIAwAwM7lUG7lnDqCibEP9JrwC+FMpLTEth/nn0cAAAAAAAAAAAAAAAAAAICCcRefBHgaywO8FcsBZMUSANkxGqAqRgK8sYEOhKja/IQ52wAm5wwxPbHJnj8VoOL/0gpQeVxlrZUCUJ1ZAugA6MjdM9aMVb5+1roAAAAAAMAxKBEC4DLkOqwgoiSmKKosrjGiNaY5qj3ugYQnMh5JAQAAAAAAAAAAAAAAAMDXxwXTMYeZL7J6ywAAAABJRU5ErkJggg==",
+      "tools": 31,
+      "skills": [
+       {
+        "name": "inbox-zero",
+        "about": "Sorts the mail of a day and drafts the answers."
+       },
+       {
+        "name": "find-a-thread",
+        "about": "Finds an old conversation from a few words."
+       }
+      ]
+     },
+     {
+      "name": "notebook",
+      "provider": "codex",
+      "line": "notebook serve",
+      "is_remote": false,
+      "command": "notebook",
+      "args": [
+       "serve"
+      ],
+      "is_whole": true,
+      "variables": [],
+      "bearer": "",
+      "has_login": false,
+      "is_off": false,
+      "state": "",
+      "uses": null,
+      "last": null,
+      "title": "",
+      "icon": "",
+      "tools": 0,
+      "skills": []
+     },
+     {
+      "name": "claude.ai Calendar",
+      "provider": "claude",
+      "line": "https://calendar.example/mcp",
+      "is_remote": true,
+      "command": "",
+      "args": [],
+      "is_whole": true,
+      "variables": [],
+      "bearer": "",
+      "has_login": false,
+      "is_off": false,
+      "state": "needs-auth",
+      "uses": 0,
+      "last": null,
+      "title": "Calendar",
+      "icon": "",
+      "tools": 0,
+      "skills": []
+     }
+    ],
+    "skills": [
+     {
+      "name": "release-notes",
+      "about": "Write the notes of a release from what was merged",
+      "providers": [
+       "claude",
+       "codex"
+      ],
+      "is_off": false,
+      "uses": 41,
+      "last": 1798761600.0,
+      "versions": 1,
+      "kept_by": ""
+     },
+     {
+      "name": "lantern-design",
+      "about": "Colours, type and spacing of Lantern",
+      "providers": [
+       "claude"
+      ],
+      "is_off": false,
+      "uses": 23,
+      "last": 1798761600.0,
+      "versions": 1,
+      "kept_by": ""
+     },
+     {
+      "name": "image-studio",
+      "about": "Draw and edit pictures on the workshop",
+      "providers": [
+       "claude",
+       "codex"
+      ],
+      "is_off": false,
+      "uses": 17,
+      "last": 1798761600.0,
+      "versions": 1,
+      "kept_by": ""
+     },
+     {
+      "name": "query-plans",
+      "about": "Read the plan of a slow query and say what to change",
+      "providers": [
+       "claude"
+      ],
+      "is_off": false,
+      "uses": 9,
+      "last": 1798761600.0,
+      "versions": 1,
+      "kept_by": ""
+     },
+     {
+      "name": "old-deploy",
+      "about": "Deploy to the servers we had before",
+      "providers": [
+       "claude"
+      ],
+      "is_off": false,
+      "uses": 0,
+      "last": null,
+      "versions": 1,
+      "kept_by": ""
+     },
+     {
+      "name": "slides",
+      "about": "Make slides from an outline",
+      "providers": [
+       "claude",
+       "codex"
+      ],
+      "is_off": false,
+      "uses": 0,
+      "last": null,
+      "versions": 2,
+      "kept_by": ""
+     },
+     {
+      "name": "pdf-forms",
+      "about": "Fill in the forms of a PDF",
+      "providers": [
+       "claude"
+      ],
+      "is_off": false,
+      "uses": 0,
+      "last": null,
+      "versions": 1,
+      "kept_by": ""
+     },
+     {
+      "name": "crash-logs",
+      "about": "Explain a crash report",
+      "providers": [
+       "claude"
+      ],
+      "is_off": false,
+      "uses": 0,
+      "last": null,
+      "versions": 1,
+      "kept_by": "/Applications/Crash.app/Contents/skills/crash-logs"
+     },
+     {
+      "name": "translate",
+      "about": "Keep the words of all languages in step",
+      "providers": [
+       "claude"
+      ],
+      "is_off": false,
+      "uses": 6,
+      "last": 1798761600.0,
+      "versions": 1,
+      "kept_by": ""
+     }
+    ],
+    "states": {
+     "docs": "connected",
+     "browser": "connected",
+     "design": "needs-auth",
+     "claude.ai Mail": "connected"
+    },
+    "missing": [],
+    "is_counted": true,
+    "laid": {
+     "skills": {
+      "image-studio": "laid",
+      "release-notes": "laid"
+     },
+     "servers": [
+      {
+       "name": "docs",
+       "provider": "claude",
+       "state": "laid"
+      },
+      {
+       "name": "docs",
+       "provider": "codex",
+       "state": "laid"
+      }
+     ]
+    },
+    "mark": "1f2e3d4c5b6a7988"
+   },
+   {
+    "machine": "mini",
+    "problem": "",
+    "is_asked": true,
+    "servers": [],
+    "skills": [
+     {
+      "name": "release-notes",
+      "about": "Write the notes of a release from what was merged",
+      "providers": [
+       "claude",
+       "codex"
+      ],
+      "is_off": false,
+      "uses": 41,
+      "last": 1798761600.0,
+      "versions": 1,
+      "kept_by": ""
+     },
+     {
+      "name": "lantern-design",
+      "about": "Colours, type and spacing of Lantern",
+      "providers": [
+       "claude"
+      ],
+      "is_off": false,
+      "uses": 23,
+      "last": 1798761600.0,
+      "versions": 1,
+      "kept_by": ""
+     },
+     {
+      "name": "image-studio",
+      "about": "Draw and edit pictures on the workshop",
+      "providers": [
+       "claude",
+       "codex"
+      ],
+      "is_off": false,
+      "uses": 17,
+      "last": 1798761600.0,
+      "versions": 1,
+      "kept_by": ""
+     },
+     {
+      "name": "query-plans",
+      "about": "Read the plan of a slow query and say what to change",
+      "providers": [
+       "claude"
+      ],
+      "is_off": false,
+      "uses": 9,
+      "last": 1798761600.0,
+      "versions": 1,
+      "kept_by": ""
+     }
+    ],
+    "states": {
+     "docs": "connected"
+    },
+    "missing": [
+     "TRACKER_TOKEN"
+    ],
+    "is_counted": true,
+    "laid": {
+     "skills": {
+      "image-studio": "laid",
+      "release-notes": "laid"
+     },
+     "servers": [
+      {
+       "name": "docs",
+       "provider": "claude",
+       "state": "laid"
+      },
+      {
+       "name": "docs",
+       "provider": "codex",
+       "state": "laid"
+      }
+     ]
+    },
+    "mark": "1f2e3d4c5b6a7988"
+   },
+   {
+    "machine": "workshop",
+    "problem": "",
+    "is_asked": true,
+    "servers": [],
+    "skills": [
+     {
+      "name": "image-studio",
+      "about": "Draw and edit pictures on the workshop",
+      "providers": [
+       "claude",
+       "codex"
+      ],
+      "is_off": false,
+      "uses": 17,
+      "last": 1798761600.0,
+      "versions": 1,
+      "kept_by": ""
+     }
+    ],
+    "states": {},
+    "missing": [],
+    "is_counted": true,
+    "laid": {
+     "skills": {
+      "image-studio": "laid",
+      "release-notes": "own"
+     },
+     "servers": [
+      {
+       "name": "docs",
+       "provider": "claude",
+       "state": "laid"
+      },
+      {
+       "name": "docs",
+       "provider": "codex",
+       "state": "laid"
+      }
+     ]
+    },
+    "mark": "1f2e3d4c5b6a7988"
+   }
+  ],
+  "skills": [
+   {
+    "name": "image-studio",
+    "about": "Draw and edit pictures on the workshop"
+   },
+   {
+    "name": "release-notes",
+    "about": "Write the notes of a release from what was merged"
+   }
+  ],
+  "folder": "/Users/me/.config/touchstone"
  }
 }

@@ -14,7 +14,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field, StringConstraints, model_validator
 
-from touchstone import choices, conventions
+from touchstone import choices, conventions, kit
 from touchstone.command import environment, run
 from touchstone.config import ConfigError, Effort
 from touchstone.control.archive import Archive, is_away
@@ -41,7 +41,7 @@ _GATHERED, _LATE = 100, 20
 _LONG_PATIENCE = 660
 #: What takes longer than an answer: a repository is brought, or a folder with all its packages is
 #: looked through or removed.
-_LONG = ("begin", "keep", "trees", "sizes", "put_away", "check")
+_LONG = ("lay", "pack", "begin", "keep", "trees", "sizes", "put_away", "check")
 _PATIENCES = dict.fromkeys(_LONG, _LONG_PATIENCE) | {"collect": _GATHERED + _LATE}
 
 #: Between `there.py` and a part that is sent after it, so that this can import from it.
@@ -100,6 +100,8 @@ class Begin(Record):
     local: Annotated[str, StringConstraints(max_length=200)] = ""
     #: Whether it may use the Chrome of that machine, with the logins that are in it.
     chrome: bool = False
+    #: MCP servers and skills that are on or off in this session alone. Nothing: as it was.
+    switches: kit.Switches | None = None
     #: Only for a new one.
     #: Empty, like the model and the effort: what is usual on that machine.
     provider: Literal["", "claude", "codex"] = ""
@@ -182,6 +184,8 @@ class Sessions:
         self._script = files(__package__).joinpath("there.py").read_text(encoding="utf-8")
         self._guard = files(__package__).joinpath("guard.py").read_text(encoding="utf-8")
         self._host = files(__package__).joinpath("host.py").read_text(encoding="utf-8")
+        self._kit_script = files(__package__).joinpath("there_kit.py").read_text(encoding="utf-8")
+        self._lay_script = files(__package__).joinpath("there_lay.py").read_text(encoding="utf-8")
         self._talk = files(__package__).joinpath("talk.py").read_text(encoding="utf-8")
         #: Set by who carries mail between sessions. With what one shows who it is when it writes,
         #: where empty means that it cannot; that it has this now; that one works on a machine; and
@@ -192,7 +196,10 @@ class Sessions:
         self.mail_in: Callable[[dict[str, Any], list[dict[str, Any]]], list[dict[str, Any]]] = (
             lambda _, items: items
         )
-        self._kept = {(id_, deed): _Kept() for id_ in machines for deed in ("list", "around")}
+        self._kept = {
+            (id_, deed): _Kept() for id_ in machines for deed in ("list", "around", "kit")
+        }
+        self._looks_again: set[str] = set()
         self._lock = threading.Lock()
         self._pool = ThreadPoolExecutor(max_workers=2 * max(1, len(machines)))
         self.completing = Completing(self.ask, self._pool)
@@ -382,6 +389,8 @@ class Sessions:
             given |= self._going_on(id_, session) if session else self._placed(id_, wish)
         given["sent"] = [self._carry(id_, token) for token in wish.files]
         given |= {"id": session, "home": home, "provider": provider or wish.provider}
+        project = self._project(id_, session or (wish.after.id if wish.after else ""), wish)
+        given["kit"] = kit.load().given(project, wish.switches)
         made = self._begun(id_, given, is_new=wish.copied or not session)
         if wish.aside:
             self.archive.put_aside(id_, given["provider"], made)
@@ -408,6 +417,7 @@ class Sessions:
     def hand_mail(self, id_: str, talk: Talk, text: str) -> None:
         """Give a session what another one wrote to it. It works on exactly as it did."""
         given = {"text": text, "mode": "", "mail": True, "id": talk.id, "provider": talk.provider}
+        given["kit"] = kit.load().given(self._project(id_, talk.id), None)
         self._begun(id_, given | self._going_on(id_, talk.id))
 
     def collect(
@@ -536,6 +546,35 @@ class Sessions:
         rules = conventions.of(self.project_of(repo)[0])
         return {"rules": rules.told(), "checks": rules.guarded()}
 
+    def _project(self, id_: str, session: str, wish: Begin | None = None) -> str:
+        """Whose switches count for a session, or for one that is to begin."""
+        one = self._listed(id_, session)
+        if one:
+            return self.project_of(one["project"])[0]
+        if wish is None or not (wish.repository or wish.folder):
+            return ""
+        around = self._known(id_, "around", _KNOWN).told.get("folders", ())
+        name = next((each["project"] for each in around if each["folder"] == wish.folder), "")
+        return self.project_of(wish.repository or name)[0]
+
+    def kit(self, id_: str) -> dict[str, Any]:
+        """Which MCP servers and skills a machine has, as it said last."""
+        # It counts for a few seconds at a time, until it has been through all there is.
+        is_done = self._kept[id_, "kit"].told.get("is_counted", True)
+        kept = self._known(id_, "kit", _KNOWN if is_done else _LISTED)
+        return {"machine": id_, "problem": kept.problem, "is_asked": bool(kept.told)} | kept.told
+
+    def look_at_kit(self, *, again: bool = False) -> None:
+        """Ask all machines again the next time. `again`: not from what they remember."""
+        for id_ in self._machines:
+            self._kept[id_, "kit"].asked = float("-inf")
+        if again:
+            self._looks_again = set(self._machines)
+
+    def lay(self, id_: str, deed: str, **given: Any) -> dict[str, Any]:
+        """Bring a machine to what is kept for all, or take from it what is to be kept."""
+        return self.ask(id_, deed, self._lay_script, **given)
+
     def answer(self, id_: str, session: str, said: Verdict) -> None:
         """Tell a session what its owner says to what it asked."""
         self.ask(id_, "answer", id=session, **said.model_dump())
@@ -586,11 +625,19 @@ class Sessions:
 
     def _renew(self, id_: str, deed: str, kept: _Kept) -> None:
         try:
-            kept.told, kept.problem = self.ask(id_, deed), ""
+            kept.told, kept.problem = self.ask(id_, deed, **self._also(id_, deed)), ""
         except ConfigError as error:
             kept.problem = str(error)
         finally:
             kept.is_asking = False
+
+    def _also(self, id_: str, deed: str) -> dict[str, Any]:
+        if deed != "kit":
+            return {}
+        wanted = {name for each in kit.load().servers for name in each.wants}
+        is_again = id_ in self._looks_again
+        self._looks_again.discard(id_)
+        return {"also": self._kit_script, "wanted": sorted(wanted), "again": is_again}
 
     def _told(self, deed: str, also: str = "", **given: Any) -> str:
         script = f"{self._script}{_JOINED}{also}" if also else self._script

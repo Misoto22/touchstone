@@ -8,6 +8,7 @@ use touchstone_core::question::{Question, question_request, read_picture};
 use touchstone_core::trouble::Trouble;
 use touchstone_core::wire::automations::{Automation, AutomationPlan, Automations};
 use touchstone_core::wire::basic::Whole;
+use touchstone_core::wire::kit::KitKind;
 use touchstone_core::wire::projects::CiDeploy;
 use touchstone_core::wire::pulls::PullManner;
 use touchstone_core::wire::sessions::{MannerMode, Opening, TalkKey, TalkVerdict};
@@ -59,6 +60,7 @@ fn each_deed_goes_where_the_service_takes_it() {
         effort: String::new(),
         local: String::new(),
         chrome: false,
+        switches: None,
         provider: String::new(),
         repository: String::new(),
         folder: "/code/lantern".into(),
@@ -95,6 +97,14 @@ fn each_deed_goes_where_the_service_takes_it() {
     assert_eq!(asked(names).0, "DELETE v1/icons/%E7%89%8C%E5%A2%83%20%26%20co%3F");
     let rules = Deed::KeepRules { project: String::new(), rules: None };
     assert_eq!(asked(rules), ("POST v1/conventions".into(), json!({"project": "", "rules": null})));
+    let off = Deed::TurnKit {
+        kind: KitKind::Skills,
+        names: vec!["poems".into()],
+        is_on: Some(false),
+        project: "lantern".into(),
+    };
+    let turn = json!({"kind": "skills", "names": ["poems"], "on": false, "project": "lantern"});
+    assert_eq!(asked(off), ("POST v1/kit".into(), json!({"turn": turn})));
 }
 
 #[test]
@@ -127,6 +137,7 @@ fn a_question_beside_a_session_goes_to_a_copy_of_it() {
         effort: String::new(),
         local: String::new(),
         chrome: false,
+        switches: None,
         provider: String::new(),
         repository: String::new(),
         folder: String::new(),
@@ -262,4 +273,9 @@ fn what_is_done_with_the_ci_says_which_run_and_what() {
     );
     let between = Question::Between { repository, base: "a/b".into(), head: "v2".into() };
     assert_eq!(question_request(between).path, "v1/repositories/example/lantern/between?base=a%2Fb&head=v2");
+    let take = Deed::TakeSkills { machine: "mini".into(), names: vec!["poems".into()] };
+    assert_eq!(asked(take), ("POST v1/kit".into(), json!({"take": {"machine": "mini", "names": ["poems"]}})));
+    let replace = Deed::ReplaceKit { machine: "mini".into(), names: vec!["poems".into()] };
+    assert_eq!(asked(replace), ("POST v1/kit".into(), json!({"replace": {"machine": "mini", "names": ["poems"]}})));
+    assert_eq!(asked(Deed::LookAtKit), ("POST v1/kit".into(), json!({"look": true})));
 }

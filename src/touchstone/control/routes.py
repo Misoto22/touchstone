@@ -12,7 +12,7 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import BaseRoute, Route, WebSocketRoute
 from starlette.websockets import WebSocket
 
-from touchstone import __version__, choices, lasting
+from touchstone import __version__, choices, kit, lasting, shelf
 from touchstone.audit import Audit
 from touchstone.choices import Usual
 from touchstone.config import ConfigError
@@ -25,6 +25,7 @@ from touchstone.control.flowing import flow
 from touchstone.control.hearing import Ear
 from touchstone.control.jobs import Jobs
 from touchstone.control.labels import Label
+from touchstone.control.laying import Laying
 from touchstone.control.local import Local
 from touchstone.control.machines import Machines
 from touchstone.control.mail import Mailbox
@@ -93,6 +94,7 @@ class Control:
         self.sessions = Sessions(
             settings.machines, self.machines.shells(), self.sent, self.local.holds
         )
+        self.laying = Laying(self.sessions, tuple(settings.machines) if settings.sessions else ())
         self.trees = Worktrees(tuple(settings.machines), self.sessions)
         self.outbox = Outbox(
             audit.with_name("outbox.sqlite"),
@@ -275,6 +277,35 @@ def routes(control: Control, gate: Gate) -> list[BaseRoute]:
         if control.jobs.answer(request.path_params["job"], Answer.model_validate_json(body).text):
             return Response(status_code=204)
         return JSONResponse({"problem": "it does not wait for an answer"}, 409)
+
+    def kit_(request: Request) -> dict[str, Any]:
+        there = control.settings.machines if control.settings.sessions else ()
+        machines = [control.sessions.kit(id_) for id_ in there]
+        control.laying.follow(machines)
+        kept = {"skills": shelf.told(), "folder": str(shelf.folder().parent)}
+        return kit.load().model_dump(mode="json") | kept | {"machines": machines}
+
+    def change_kit(request: Request, body: bytes, by: str) -> Response:
+        wish = kit.Change.model_validate_json(body)
+        if wish.turn and wish.turn.project and wish.turn.project not in control.names():
+            raise ConfigError("there is no such project")
+        control.note(by, "kit", wish.about)
+        named = wish.take or wish.replace
+        if named and named.machine not in control.settings.machines:
+            raise ConfigError("there is no such machine")
+        if wish.take:
+            control.laying.take(wish.take.machine, wish.take.names)
+        elif wish.replace:
+            control.laying.bring(wish.replace.machine, wish.replace.names)
+        elif wish.leave:
+            shelf.remove(wish.leave)
+        elif not wish.look:
+            kit.change(wish)
+        if not (wish.turn and wish.turn.kind == "skills"):
+            # It may want a key that nobody looked for on the machines yet.
+            control.laying.all()
+            control.sessions.look_at_kit(again=wish.look)
+        return Response(status_code=204)
 
     def usual(request: Request, body: bytes, by: str) -> Response:
         machine = request.path_params["machine"]
@@ -530,6 +561,8 @@ def routes(control: Control, gate: Gate) -> list[BaseRoute]:
         Route(f"{machine}/programs/{{provider}}", gate.writing(program), methods=["POST"]),
         Route(f"{machine}/usual", gate.writing(usual), methods=["POST"]),
         Route("/v1/control/jobs/{job}/answer", gate.writing(answer), methods=["POST"]),
+        Route("/v1/kit", gate.read(kit_)),
+        Route("/v1/kit", gate.writing(change_kit), methods=["POST"]),
         Route("/v1/ci", gate.read(runners)),
         Route("/v1/ci", gate.writing(change_runners), methods=["POST"]),
         WebSocketRoute("/v1/dictation", dictation),

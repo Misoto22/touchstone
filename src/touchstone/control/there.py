@@ -672,6 +672,7 @@ def told_of(provider, path, home, mine, abouts=None):
         is_ours=bool(kept),
         is_asking=is_running and bool(kept.get("asks")),
         uses_chrome=bool(kept and kept.get("chrome")),
+        switches=kept.get("switches") if kept else None,
     )
 
 
@@ -1288,11 +1289,151 @@ def reach(url):
         raise Refused("the server with this model does not answer") from None
 
 
+#: Where the owner lays down the keys of MCP servers on this machine, as `NAME=value`.
+KEYS = Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config") / "touchstone" / "tools.env"
+#: A name that both programs take in a setting without quotes.
+PLAIN = re.compile(r"[A-Za-z0-9_-]+")
+
+
+def variables():
+    """What is in the environment here, and what the owner laid down for MCP servers."""
+    told = {}
+    with contextlib.suppress(OSError):
+        # Others on this machine could read it, and then it is no place for a key.
+        if not KEYS.stat().st_mode & 0o077:
+            for line in KEYS.read_text().splitlines():
+                name, is_there, value = line.strip().removeprefix("export ").partition("=")
+                if is_there and not name.startswith("#"):
+                    told[name.strip()] = value.strip().strip("\"'")
+    return dict(told, **os.environ)
+
+
+def wants(server):
+    """The variables that it cannot do without."""
+    return [each for each in (*server["variables"], server["bearer"]) if each]
+
+
+def json_of(path):
+    try:
+        told = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return {}
+    return told if isinstance(told, dict) else {}
+
+
+def claude_servers(home, folder):
+    """The MCP servers that Claude Code has by itself, with what the owner wrote about each."""
+    told = json_of((Path(home).expanduser() if home else HOME) / ".claude.json")
+    here = (told.get("projects") or {}).get(str(folder)) or {}
+    shared = json_of(Path(folder) / ".mcp.json") if folder else {}
+    return dict(
+        told.get("mcpServers") or {},
+        **(shared.get("mcpServers") or {}),
+        **(here.get("mcpServers") or {}),
+    )
+
+
+def codex_settings():
+    """What the owner wrote for Codex. Nothing where this Python cannot read it."""
+    try:
+        import tomllib
+
+        return tomllib.loads((HOME / ".codex" / "config.toml").read_text())
+    except (ImportError, OSError, ValueError):
+        return {}
+
+
+def equipped(provider, kit, home, folder, before):
+    """Which MCP servers and skills a session has: the shared ones, without what is switched off.
+
+    The files of the programs stay as they are, for all of it is said when they are started.
+    `before` is what the owner chose for this session earlier, which holds until they say otherwise.
+    """
+    if not kit:
+        return {"servers": {}, "settings": {}, "env": {}, "own": before, "mark": ""}
+    own = before if kit["own"] is None else kit["own"]
+    switches = {
+        kind: dict(kit["switches"][kind], **(own or {}).get(kind, {}))
+        for kind in ("servers", "skills")
+    }
+    off = {kind: sorted(n for n, on in all_.items() if not on) for kind, all_ in switches.items()}
+    there, given = variables(), {}
+    theirs = (
+        claude_servers(home, folder)
+        if provider == "claude"
+        else codex_settings().get("mcp_servers", {})
+    )
+    brought = {
+        each["url"]
+        for each in json_of(OURS / "met.cache").get("servers") or ()
+        if provider == "claude" and each["name"].startswith("claude.ai ") and each["url"]
+    }
+    shared = [
+        each for each in kit["servers"]
+        # One that the program has by itself works with its own login, so does a connector of
+        # the account, and one without its key would only fail.
+        if each["name"] not in theirs and each["name"] not in off["servers"]
+        and each["url"] not in brought
+        and all(there.get(name) for name in wants(each))
+    ]  # fmt: skip
+    for each in shared:
+        given.update((name, there[name]) for name in wants(each))
+    made = (for_claude if provider == "claude" else for_codex)(shared, off, theirs)
+    what = json.dumps([made, sorted(given.items())]) if any(made.values()) else ""
+    mark = what and hashlib.sha256(what.encode()).hexdigest()[:16]
+    return dict(made, env=given, own=own, mark=mark)
+
+
+def for_claude(shared, off, _):
+    servers = {}
+    for each in shared:
+        if each["url"]:
+            servers[each["name"]] = {"type": "http", "url": each["url"]}
+            if each["bearer"]:
+                # The program puts the value in, so that no list of processes shows it.
+                token = "Bearer ${" + each["bearer"] + "}"
+                servers[each["name"]]["headers"] = {"Authorization": token}
+        else:
+            env = {name: "${" + name + "}" for name in each["variables"]}
+            servers[each["name"]] = {"command": each["command"], "args": each["args"], "env": env}
+    settings = {}
+    if off["servers"]:
+        settings["deniedMcpServers"] = [{"serverName": name} for name in off["servers"]]
+    if off["skills"]:
+        settings["skillOverrides"] = dict.fromkeys(off["skills"], "off")
+    return {"servers": servers, "settings": settings}
+
+
+def for_codex(shared, off, theirs):
+    """As settings in TOML, in which a JSON text or list reads the same."""
+    settings = {}
+    for each in shared:
+        about = {"url": each["url"]} if each["url"] else {"command": each["command"]}
+        about.update(
+            {"bearer_token_env_var": each["bearer"]} if each["bearer"] else {},
+            **({"args": each["args"], "env_vars": each["variables"]} if each["command"] else {}),
+        )
+        for key, value in about.items():
+            settings["mcp_servers." + each["name"] + "." + key] = json.dumps(value)
+    for name in off["servers"]:
+        # It does not start at all when something is said about a server that it does not have.
+        if name in theirs and PLAIN.fullmatch(name):
+            settings["mcp_servers." + name + ".enabled"] = "false"
+    if off["skills"]:
+        # This takes the place of the owner's own list, which therefore goes along.
+        before = (codex_settings().get("skills") or {}).get("config") or []
+        lines = [each for each in before if each.get("name") not in off["skills"]]
+        lines += [{"name": name, "enabled": False} for name in off["skills"]]
+        said = (",".join(k + "=" + json.dumps(v) for k, v in each.items()) for each in lines)
+        settings["skills.config"] = "[" + ",".join("{" + each + "}" for each in said) + "]"
+    return {"servers": {}, "settings": settings}
+
+
 def begin(
     provider, text, mode, homes, folder="", repository="", tree="", branch="", rules="",
     home="", name="", effort="", id="", copy=False, guard="", checks=None, sent=(),
     chrome=False, host="", ready=False, again=False, talk=None, mail=False, later=False, local=None,
-    **_,
+    kit=None, **_,
 ):  # fmt: skip
     """Let a program work on `text`, in a new session or in one that is there.
 
@@ -1332,8 +1473,10 @@ def begin(
         line = talking(talk, fresh if copy else old) if talk else None
         if later and working(mine):
             raise Busy("it is working right now")
+        worn = equipped(provider, kit, home, place, (ours().get(old) or {}).get("switches"))
         if mine and "way" in mine and alive(mine):
             same = is_same(mine, told, name, effort, chrome, sent, bool(talk))
+            same = same and worn["mark"] == mine.get("kit", "")
             if same and not overtaken(mine, path):
                 if ready:
                     return {"id": old, "folder": str(place)}
@@ -1357,6 +1500,7 @@ def begin(
         if tree:
             place = apart_at(place, tree, branch)
         line = talking(talk, fresh) if talk else None
+        worn = equipped(provider, kit, home, place, None)
     way = MODES[provider][mode]
     if local:
         if provider != "claude" or home:
@@ -1374,17 +1518,19 @@ def begin(
         command += ["--chrome"] if chrome else []
         # Where it judges itself what is safe it judges this too, and where it plans it only asks.
         freely = [CHROME] if chrome and mode == "edits" else []
+        servers = dict(worn["servers"])
         if line:
             # Always before the model: it has to know them when somebody writes to it.
-            servers = {"touchstone": dict(line, alwaysLoad=True)}
-            command += ["--mcp-config", json.dumps({"mcpServers": servers})]
+            servers["touchstone"] = dict(line, alwaysLoad=True)
             freely.append(TALK[:-2])
+        command += ["--mcp-config", json.dumps({"mcpServers": servers})] if servers else []
         command += ["--allowedTools", ",".join(freely)] if freely else []
         # They lie outside the folder it works in.
         command += [part for path in sent for part in ("--add-dir", str(Path(path).parent))]
         settings = {"env": alone(local)} if local else {}
         if checks is not None:
             settings["hooks"] = hooked(guard, checks, old or fresh)
+        settings.update(worn["settings"])
         command += ["--settings", json.dumps(settings)] if settings else []
         if not old or (again and not until):
             command += ["--session-id", fresh]
@@ -1406,6 +1552,8 @@ def begin(
         )
         for key, value in given.items():
             command += ["-c", "mcp_servers.touchstone." + key + "=" + json.dumps(value)]
+        for key, value in worn["settings"].items():
+            command += ["-c", key + "=" + value]
         command += ["resume", old, "-"] if old else ["-"]
         fresh = old or fresh
     if sent:
@@ -1430,6 +1578,7 @@ def begin(
         )
         kept.update(way=mode, name=name, effort=effort, like="" if old else like)
         kept.update(home=home, project=project(str(place)))
+        kept.update(kit=worn["mark"], switches=worn["own"])
         if local:
             kept["local"] = local
         there = [] if old else [
@@ -1451,13 +1600,14 @@ def begin(
         spec["env"] = {"CLAUDE_CONFIG_DIR": env["CLAUDE_CONFIG_DIR"]} if home else {}
         if local:
             spec.update(env=alone(local), without=LOGINS)
+        spec["env"] = dict(worn["env"], **spec["env"])
         host_of(fresh, host, spec)
         return {"id": fresh, "folder": str(place)}
     with open(log, "wb") as out:
         os.chmod(log, 0o600)
         process = subprocess.Popen(
-            command, cwd=place, env=env, stdin=subprocess.PIPE, stdout=out, stderr=out,
-            start_new_session=True,
+            command, cwd=place, env=dict(worn["env"], **env), stdin=subprocess.PIPE, stdout=out,
+            stderr=out, start_new_session=True,
         )  # fmt: skip
         process.stdin.write(text.encode())
         process.stdin.close()
@@ -1465,7 +1615,8 @@ def begin(
         fresh = named_by(process, log) or fresh
         log.replace(OURS / (fresh + ".log"))
     kept = {"pid": process.pid, "provider": provider, "folder": str(place), "begun": time.time(),
-            "mode": mode, "name": name, "effort": effort, "talk": bool(talk)}  # fmt: skip
+            "mode": mode, "name": name, "effort": effort, "talk": bool(talk),
+            "switches": worn["own"]}  # fmt: skip
     (OURS / (fresh + ".json")).write_text(json.dumps(kept))
     return {"id": fresh, "folder": str(place)}
 

@@ -8,6 +8,7 @@ use crate::wire::basic::{Time, Whole};
 use crate::wire::cloudflare::{Cloudflare, CloudflareSiteMore, CloudflareWorkerMore};
 use crate::wire::control::{Control, Lasting, Trees, Uses, Vitals};
 use crate::wire::conventions::{Conventions, Runners};
+use crate::wire::kit::Kit;
 use crate::wire::models::{Provider, ProvidersAnswer, Usage};
 use crate::wire::outside::{Deployed, DeployedAnswer, Releases, Websites};
 use crate::wire::projects::{CiHelpers, ListedRun, LoopResult, Project, ResultsAnswer, RunsAnswer};
@@ -32,6 +33,8 @@ pub enum Feed {
     /// The sessions that take something of a CI.
     Helpers,
     Conventions,
+    /// The MCP servers and skills of the agents.
+    Kit,
     Runners,
     Deployed,
     Releases,
@@ -93,6 +96,7 @@ pub enum FeedAnswer {
     Automations(Automations),
     Helpers(CiHelpers),
     Conventions(Conventions),
+    Kit(Kit),
     Runners(Runners),
     Deployed(Vec<Deployed>),
     Releases(Releases),
@@ -129,6 +133,7 @@ impl Feed {
             Feed::Automations => "v1/automations".into(),
             Feed::Helpers => "v1/helpers".into(),
             Feed::Conventions => "v1/conventions".into(),
+            Feed::Kit => "v1/kit".into(),
             Feed::Runners => "v1/ci".into(),
             Feed::Deployed => "v1/deployments".into(),
             Feed::Releases => "v1/releases".into(),
@@ -217,6 +222,7 @@ impl Feed {
             Feed::Locals => (FeedAnswer::Locals(read::<LocalsAnswer>(body)?.machines), None),
             Feed::Setups => (FeedAnswer::Setups(read::<SetupsAnswer>(body)?.setups), None),
             Feed::Conventions => (FeedAnswer::Conventions(one(body)?), None),
+            Feed::Kit => (FeedAnswer::Kit(one(body)?), None),
             Feed::CloudflareWorker { .. } => (FeedAnswer::CloudflareWorker(one(body)?), None),
             Feed::CloudflareSite { .. } => (FeedAnswer::CloudflareSite(one(body)?), None),
             Feed::Usage { .. } => (FeedAnswer::Usage(one(body)?), None),

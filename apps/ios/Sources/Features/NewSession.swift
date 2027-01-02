@@ -22,6 +22,7 @@ struct NewSession: View {
     @State private var attachments = Attachments()
     @State private var problem: String?
     @State private var usesChrome = false
+    @State private var switches: KitSwitches?
     @State private var picksSpot = false
 
     /// A checkout that is there, or a repository that will be cloned.
@@ -167,7 +168,7 @@ struct NewSession: View {
                 manner = next
             }
         }
-        return Composer(wording: wording, place: hintPlace(place, now), attachments: attachments, chrome: now.provider == "claude" ? $usesChrome : nil, prompt: "What is to be done?", begins: isOnPage ? Binding { app.beginsSession } set: { app.beginsSession = $0 } : nil, ready: isApart && spot != nil ? nil : opening(now), getReady: { try? await app.client?.perform(.ready(machine: place.machine, to: nil, opening: $0)) }, send: { words, _ in await begin(words, place, now) }) {
+        return Composer(wording: wording, place: hintPlace(place, now), attachments: attachments, chrome: now.provider == "claude" ? $usesChrome : nil, kit: KitChoice.isFor(now.provider) ? KitChoice(project: spotName.flatMap { app.project(called: $0)?.name } ?? "", machine: place.machine, provider: now.provider, own: $switches) : nil, prompt: "What is to be done?", begins: isOnPage ? Binding { app.beginsSession } set: { app.beginsSession = $0 } : nil, ready: isApart && spot != nil ? nil : opening(now), getReady: { try? await app.client?.perform(.ready(machine: place.machine, to: nil, opening: $0)) }, send: { words, _ in await begin(words, place, now) }) {
             ModeChip(mode: part(\.mode))
             ModelChip(providers: app.providers.value ?? [], place: place, locals: app.locals.value?.first { $0.machine == place.machine }?.servers.filter(\.isOn).flatMap(\.models) ?? [], provider: part(\.provider), name: part(\.name), effort: part(\.effort))
         }
@@ -175,7 +176,7 @@ struct NewSession: View {
 
     /// Who will work, where and how.
     private func opening(_ manner: Manner) -> Opening {
-        var opening = Opening(text: "", mode: manner.mode, name: manner.name, effort: manner.effort, chrome: usesChrome && manner.provider == "claude", provider: manner.provider)
+        var opening = Opening(text: "", mode: manner.mode, name: manner.name, effort: manner.effort, chrome: usesChrome && manner.provider == "claude", switches: switches, provider: manner.provider)
         // A model of that machine, which Claude Code works with there.
         if manner.provider == "local" { (opening.provider, opening.local, opening.name, opening.effort) = ("claude", manner.name, "", "") }
         switch spot {

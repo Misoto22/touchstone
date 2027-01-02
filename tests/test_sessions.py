@@ -39,8 +39,18 @@ CLAUDE = """
 import json, os, sys, time
 from pathlib import Path
 here = Path(__file__).parent
-if sys.argv[1] == "auth":
+if sys.argv[1] in ("auth", "mcp"):
     sys.exit(0)
+if any("disableAllHooks" in each for each in sys.argv):
+    # Asked only which servers it has.
+    for line in sys.stdin:
+        asked = json.loads(line)["request_id"]
+        mail = {"name": "claude.ai Mail", "status": "connected", "tools": [{}, {}],
+            "config": {"url": "https://mail.example/mcp?k=hidden"},
+            "serverInfo": {"title": "Mail", "icons": [
+                {"src": "https://mail.example/i.svg"}, {"src": "data:image/png;base64,aWNvbg=="}]}}
+        print(json.dumps({"type": "control_response", "response": {"request_id": asked,
+            "response": {"mcpServers": [mail]}}}), flush=True)
 option = {a: b for a, b in zip(sys.argv, sys.argv[1:] + [""])}
 def note(text):
     with (here / "seen.jsonl").open("a") as handle:
@@ -80,6 +90,8 @@ while True:
         continue
     text = told["message"]["content"]
     note(text)
+    put(type="system", subtype="init", mcp_servers=[{"name": "notes", "status": "needs-auth"},
+        {"name": "claude.ai Mail", "status": "connected"}])
     write("user", text)
     if text.startswith("ask "):
         tool, given = json.loads(text[4:])

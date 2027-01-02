@@ -7,6 +7,7 @@ use crate::wire::automations::AutomationPlan;
 use crate::wire::basic::Whole;
 use crate::wire::control::SimulatorWish;
 use crate::wire::conventions::{Rules, RunnersChange};
+use crate::wire::kit::{KitKind, McpServer};
 use crate::wire::models::Choice;
 use crate::wire::outside::Belonging;
 use crate::wire::projects::{CiDeploy, CiHelpAsked, ProjectShelf};
@@ -328,6 +329,36 @@ pub enum Deed {
         project: String,
         rules: Option<Rules>,
     },
+    /// Puts a server into the list that all share, or changes the one that was called `was`.
+    PutServer {
+        server: McpServer,
+        was: String,
+    },
+    RemoveServer {
+        name: String,
+    },
+    /// Keep the skills that a machine has for all of them.
+    TakeSkills {
+        machine: String,
+        names: Vec<String>,
+    },
+    /// What this machine has of its own gives way to what is kept for all.
+    ReplaceKit {
+        machine: String,
+        names: Vec<String>,
+    },
+    LeaveSkills {
+        names: Vec<String>,
+    },
+    /// Ask all machines again.
+    LookAtKit,
+    /// Everywhere, or in one project. Without `is_on`, it is there as it is elsewhere.
+    TurnKit {
+        kind: KitKind,
+        names: Vec<String>,
+        is_on: Option<bool>,
+        project: String,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize, Serialize)]
@@ -525,6 +556,19 @@ pub fn deed_request(deed: Deed) -> Request {
         Deed::ChangeRunners { change } => post("v1/ci".into(), change),
         Deed::KeepRules { project, rules } => {
             post("v1/conventions".into(), json!({"project": project, "rules": rules}))
+        }
+        Deed::PutServer { server, was } => post("v1/kit".into(), json!({"put": server, "was": was})),
+        Deed::RemoveServer { name } => post("v1/kit".into(), json!({"remove": name})),
+        Deed::TakeSkills { machine, names } => {
+            post("v1/kit".into(), json!({"take": {"machine": machine, "names": names}}))
+        }
+        Deed::ReplaceKit { machine, names } => {
+            post("v1/kit".into(), json!({"replace": {"machine": machine, "names": names}}))
+        }
+        Deed::LeaveSkills { names } => post("v1/kit".into(), json!({"leave": names})),
+        Deed::LookAtKit => post("v1/kit".into(), json!({"look": true})),
+        Deed::TurnKit { kind, names, is_on, project } => {
+            post("v1/kit".into(), json!({"turn": {"kind": kind, "names": names, "on": is_on, "project": project}}))
         }
     }
 }

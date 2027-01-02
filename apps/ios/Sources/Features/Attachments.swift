@@ -119,10 +119,12 @@ struct AttachmentTile: View {
 struct AttachMenu: View {
     var attachments: Attachments
     var chrome: Binding<Bool>?
+    var kit: KitChoice?
     @Environment(AppModel.self) private var app
     @State private var showsPhotos = false
     @State private var showsFiles = false
     @State private var showsCamera = false
+    @State private var showsKit = false
     @State private var chosen: [PhotosPickerItem] = []
     @Environment(\.misotoTheme) private var theme
 
@@ -135,10 +137,12 @@ struct AttachMenu: View {
                 // Its mark has its colour only while the agent may use it, which is seen before the tick is.
                 Section { Toggle(isOn: chrome.animation(Moves.choice)) { Label { Text(verbatim: "Chrome") } icon: { ChromeMark(isOn: chrome.wrappedValue) } }.toggleStyle(.inMenu) }
             }
+            if kit != nil { Section { Button("Skills and MCP", systemImage: "puzzlepiece.extension") { showsKit = true } } }
         } label: {
             RoundMark(symbol: "plus")
         }
         .menuOrder(.fixed).accessibilityLabel(Text("Attach")).accessibilityIdentifier("attach")
+        .sheet(isPresented: $showsKit) { if let kit { KitSheet(choice: kit).asSheet() } }
         .photosPicker(isPresented: $showsPhotos, selection: $chosen, maxSelectionCount: Attachments.most, matching: .images)
         .fileImporter(isPresented: $showsFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             guard let files = try? result.get() else { return }

@@ -342,6 +342,10 @@ The app then shows how each machine does and what uses it, what could be updated
 
 **Local models.** The app lists them as one provider, Local. Servers that speak the API of OpenAI, such as Ollama, LM Studio or llama.cpp, are found on their usual ports of each machine, and a new session can work with one of their models: it is Claude Code with that address, and your subscription's login is not sent there. Anthropic does not support this, and small models do worse at it.
 
+**Skills and MCP servers.** Keep them once, and Claude Code and Codex have them on every machine. The page *Skills and MCP* shows what each machine has, the connectors of your Claude account with the skills they bring, and what is not shared yet. Nothing of yours is replaced before you have seen the list and said so, and what was there is moved to `~/.local/state/touchstone/before`. A server names the variables it needs, and their values stand in `~/.config/touchstone/tools.env` on each machine, never in the shared list. See [0055](docs/adr/0055-keep-skills-and-servers-once-and-lay-them-down-everywhere.md).
+
+**Your settings are yours.** All of `~/.config/touchstone` is about you and none of it belongs in this repository. To move to another machine, or to have a history of it, keep that folder in a private repository of your own. Touchstone puts a `.gitignore` there that leaves out `tools.env` and key files: they stay on the machine they were made for.
+
 **Pictures.** With `pictures`, the app shows what ComfyUI is drawing and what waits, keeps what was made, and asks for more. Put workflows for other models into `~/.config/touchstone/workflows/`, saved in ComfyUI with *Export (API)*. fal.ai, a LiteLLM gateway and Antigravity can draw as well: set them up in the app under Settings, Providers. Their keys stay in the keychain of the Mac that serves, or in a file only your account can read. What costs something is made only after you agree to the price.
 
 **Sending pictures and files along.** Up to ten at once, each up to 12 MB. They are brought to the machine of the session, kept there for 30 days, and the agent is told where they are.

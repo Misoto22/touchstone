@@ -83,6 +83,8 @@ extend-exclude = [".rulesync"]
 # It runs on every machine, with whatever Python is there.
 "src/touchstone/control/there.py" = "py39"
 "src/touchstone/control/there_files.py" = "py39"
+"src/touchstone/control/there_kit.py" = "py39"
+"src/touchstone/control/there_lay.py" = "py39"
 "src/touchstone/control/guard.py" = "py39"
 "src/touchstone/control/host.py" = "py39"
 "src/touchstone/control/shares.py" = "py39"

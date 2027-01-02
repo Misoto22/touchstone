@@ -6,15 +6,16 @@ import SwiftUI
 /// Everything that can be set, over the page one was at: a subject on the left, and what belongs to it beside it.
 struct SettingsLayer: View {
     enum Part: String, CaseIterable {
-        case app, usage, providers, projects, machines, ci, service, phone, access
+        case app, usage, providers, kit, projects, machines, ci, service, phone, access
 
-        static let groups: [[Part]] = [[.app, .usage], [.providers, .projects, .machines, .ci], [.service, .phone, .access]]
+        static let groups: [[Part]] = [[.app, .usage], [.providers, .kit, .projects, .machines, .ci], [.service, .phone, .access]]
 
         var name: LocalizedStringResource {
             switch self {
             case .app: "General"
             case .usage: "Usage"
             case .providers: "Providers"
+            case .kit: "Skills and MCP"
             case .projects: "Projects"
             case .machines: "Machines"
             case .ci: "CI runners"
@@ -29,6 +30,7 @@ struct SettingsLayer: View {
             case .app: "slider.horizontal.3"
             case .usage: "gauge.with.dots.needle.33percent"
             case .providers: "cpu"
+            case .kit: "puzzlepiece.extension"
             case .projects: "square.stack.3d.up"
             case .machines: "desktopcomputer"
             case .ci: "gearshape.2"
@@ -44,6 +46,7 @@ struct SettingsLayer: View {
             case .app: ["Appearance", "Font", "Text size", "Language", "Open at login", "Notifications", "Version", "Source code", "Disconnect"]
             case .usage: ["Subscriptions", "Tokens", "API cost"]
             case .providers: ["Account", "Models", "Sign in", "Sign out", "Update"]
+            case .kit: ["MCP servers", "Skills", "Add an MCP server"]
             case .projects: ["How far agents go", "Who decides", "Who may approve", "Agents", "Another project"]
             case .machines: ["Simulators", "Terminal", "Screen", "Code"]
             case .ci: ["Who runs which jobs"]
@@ -141,14 +144,14 @@ struct SettingsLayer: View {
     }
 
     @ViewBuilder private var page: some View {
-        if part == .app { AppPart() } else if part == .usage { UsagePart() } else if part == .providers { ProvidersSettings(place: Binding { panel.provider } set: { panel.provider = $0 }).environment(\.hasStrongTitles, true) } else if part == .ci { RunnersPart() } else if panel.isMissing { InstallPart() } else if panel.state == nil { Spinner().frame(maxWidth: .infinity, minHeight: 200) } else {
+        if part == .app { AppPart() } else if part == .usage { UsagePart() } else if part == .providers { ProvidersSettings(place: Binding { panel.provider } set: { panel.provider = $0 }).environment(\.hasStrongTitles, true) } else if part == .kit { KitLists(scope: .init(project: "", machine: "", provider: "", own: nil)).environment(\.hasStrongTitles, true) } else if part == .ci { RunnersPart() } else if panel.isMissing { InstallPart() } else if panel.state == nil { Spinner().frame(maxWidth: .infinity, minHeight: 200) } else {
             switch part {
             case .service: ServicePart()
             case .phone: PhonePart()
             case .access: AccessPart()
             case .machines: MachinesPart()
             case .projects: ProjectsPart()
-            case .app, .usage, .providers, .ci: EmptyView()
+            case .app, .usage, .providers, .kit, .ci: EmptyView()
             }
         }
     }

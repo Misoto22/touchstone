@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use super::basic::{Time, Whole, read_if_any};
 use super::changes::ChangesFile;
+use super::kit::KitSwitches;
 use super::pulls::PullBrief;
 
 /// The sessions with an agent on every machine, and where new ones can begin.
@@ -140,6 +141,8 @@ pub struct Talk {
     pub own_category: Option<String>,
     /// It was last begun with the Chrome of that machine.
     pub uses_chrome: Option<bool>,
+    /// MCP servers and skills that its owner switched for it alone.
+    pub switches: Option<KitSwitches>,
     /// It goes on only when its owner has answered.
     pub is_asking: Option<bool>,
     /// The pull request of its branch, as far as it is known without asking GitHub.
@@ -465,6 +468,10 @@ pub struct Opening {
     /// With the Chrome of that machine, and the logins in it.
     #[cfg_attr(feature = "uniffi", uniffi(default))]
     pub chrome: bool,
+    /// MCP servers and skills for it alone. Nil: as it was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "uniffi", uniffi(default))]
+    pub switches: Option<KitSwitches>,
     /// Empty: the usual one of the machine.
     #[cfg_attr(feature = "uniffi", uniffi(default))]
     pub provider: String,

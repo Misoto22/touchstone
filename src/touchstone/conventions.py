@@ -15,7 +15,7 @@ from typing import Annotated, Any, Literal
 from pydantic import AfterValidator, Field, StringConstraints, ValidationError, field_validator
 
 from touchstone.config import ConfigError
-from touchstone.machine import states_directory
+from touchstone.machine import keep_setting, settings_directory
 from touchstone.records import Record
 
 _KEPT = "conventions.json"
@@ -286,11 +286,7 @@ def change(wish: Changed, repositories: Sequence[str] = ()) -> None:
                 own[wish.project] = given
         else:
             kept["common"] = given
-        path = states_directory() / _KEPT
-        path.parent.mkdir(parents=True, exist_ok=True)
-        fresh = path.with_suffix(".new")
-        fresh.write_text(json.dumps(kept, indent=2), encoding="utf-8")
-        fresh.replace(path)
+        keep_setting(_KEPT, json.dumps(kept, indent=2))
 
 
 def strays(
@@ -336,7 +332,7 @@ def _rules(given: Any) -> Rules:
     try:
         return Rules.model_validate(given) if given else Rules()
     except ValidationError as error:
-        raise ConfigError(f"{states_directory() / _KEPT}: {error}") from None
+        raise ConfigError(f"{settings_directory() / _KEPT}: {error}") from None
 
 
 def _fill(pattern: str, given: Mapping[str, str]) -> str:
@@ -345,6 +341,6 @@ def _fill(pattern: str, given: Mapping[str, str]) -> str:
 
 def _read() -> dict[str, Any]:
     try:
-        return json.loads((states_directory() / _KEPT).read_text(encoding="utf-8"))
+        return json.loads((settings_directory() / _KEPT).read_text(encoding="utf-8"))
     except FileNotFoundError, ValueError:
         return {}

@@ -33,7 +33,7 @@ extension AppModel {
         case .mailThread(let key, _): folder(of: key) + [session(key)]
         case .agent(_, let project), .list(_, let project), .worktrees(let project), .steward(let project): [crumb(project)]
         case .topic(_, let project): project.map { [crumb($0)] } ?? [.init(name: AppTab.ops.name, tab: .ops)]
-        case .conventions(let project): project.map { [crumb($0)] } ?? [.init(name: AppTab.projects.name, tab: .projects)]
+        case .conventions(let project), .kit(let project): project.map { [crumb($0)] } ?? [.init(name: AppTab.projects.name, tab: .projects)]
         case .run(let id): run(id).map { [crumb($0.project)] } ?? [.init(name: AppTab.agents.name, tab: .agents)]
         case .workflow(_, let repository), .findings(_, let repository), .staff(let repository): project(with: repository).map { [crumb($0)] } ?? []
         case .deployed(let id): deployed.value?.first { $0.id == id }.map { [crumb($0.project)] } ?? []

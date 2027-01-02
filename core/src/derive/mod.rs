@@ -10,6 +10,7 @@ pub mod graph;
 pub mod headline;
 pub mod hole;
 pub mod jobs;
+pub mod kit;
 pub mod matter;
 pub mod need;
 pub mod outlook;

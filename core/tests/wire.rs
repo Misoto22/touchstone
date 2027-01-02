@@ -31,6 +31,7 @@ fn everything_the_service_says_is_understood() {
         (Feed::Automations, "/v1/automations"),
         (Feed::Helpers, "/v1/helpers"),
         (Feed::Conventions, "/v1/conventions"),
+        (Feed::Kit, "/v1/kit"),
         (Feed::Runners, "/v1/ci"),
         (Feed::Deployed, "/v1/deployments"),
         (Feed::Releases, "/v1/releases"),
