@@ -1,5 +1,0 @@
-{
-  "name": "@acceptance/ui",
-  "peerDependencies": {"react": ">=18"},
-  "devDependencies": {"typescript": "5.8.0"}
-}

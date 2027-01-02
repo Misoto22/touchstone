@@ -4,14 +4,14 @@
 # subject on main, and that subject is what release-please parses to decide the
 # next version. A sloppy title is a missed release or a wrong bump.
 #
-# The trigger is pull_request_target because a pull_request run from a fork gets
-# a read-only token. The caller job id is `pr-title` and the called job is also
+# The trigger is pull_request: the check only reads the title, for which the
+# read-only token of a fork is enough. The caller job id is `pr-title` and the called job is also
 # named `pr-title`, so the status-check context is `pr-title / pr-title`.
 
 name: PR title
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, synchronize, reopened]
 
 permissions:
@@ -19,4 +19,4 @@ permissions:
 
 jobs:
   pr-title:
-    uses: Misoto22/ci/.github/workflows/pr-title.yml@65443cf5cd7c65b978373aeb0a0e93127b0d6ede # v0.5.0
+    uses: Misoto22/ci/.github/workflows/pr-title.yml@70236ba93504f2b5deb11ccdbff522db23455574 # v0.14.0

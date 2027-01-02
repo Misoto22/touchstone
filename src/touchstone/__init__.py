@@ -1,8 +1,5 @@
-"""Scheduled agent loops that audit a repository, and the harness that judges it."""
+"""Find one defect in a repository, prove it, and offer the fix."""
 
-from importlib.metadata import PackageNotFoundError, version
+from importlib.metadata import version
 
-try:
-    __version__ = version("touchstone-agent")
-except PackageNotFoundError:  # pragma: no cover - only an unpackaged source tree
-    __version__ = "0+unknown"
+__version__ = version("touchstone-agent")

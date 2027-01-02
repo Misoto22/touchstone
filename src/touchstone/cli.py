@@ -1,997 +1,628 @@
-"""The command line.
-
-The stable command surface for initialization, diagnostics, scheduled runs,
-human decisions, and graph documentation.
-"""
-
-from __future__ import annotations
+"""Find one defect, prove it, and offer the fix as a pull request."""
 
 import argparse
+import getpass
 import json
+import os
+import re
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
-from touchstone import __version__, visualise
-from touchstone.config import WAKE_MINUTES, Config, ConfigError, load
+import uvicorn
+from pydantic import TypeAdapter
+
+from touchstone import (
+    __version__,
+    adopting,
+    choices,
+    choosing,
+    ci_agents,
+    ci_deeds,
+    ci_pages,
+    console,
+    onboarding,
+    outside,
+    own_icons,
+    panel,
+    planned,
+    pulling,
+    reporting,
+    results,
+    runner,
+    service,
+    serving,
+    setup,
+    trace,
+    watching,
+)
+from touchstone.config import ConfigError
+from touchstone.control import drawing
+from touchstone.control import settings as control_settings
+from touchstone.control.routes import Control, routes
+from touchstone.evaluation import measure
+from touchstone.gate import Gate
+from touchstone.journal import FINE
+from touchstone.machine import (
+    adopted,
+    checkout_for,
+    configuration,
+    log_for,
+    state_directory,
+    states_directory,
+)
+from touchstone.permissions import PROTECTED, SECRET, Actor, Channel, Role
+from touchstone.providers import Providers, environments
+from touchstone.steps.observe import learn
+from touchstone.steps.searching import standing
+from touchstone.steps.tools import State, Tools
+from touchstone.usage import Usage
+
+_UNITS = {"m": 60, "h": 3600, "d": 86400}
 
 
-def _config_path(args: argparse.Namespace) -> int:
-    from touchstone.inspection import configuration_paths
+def _run(arguments: argparse.Namespace, tools: Tools) -> int:
+    if arguments.export and not arguments.dry_run:
+        raise ConfigError("--export belongs to --dry-run; a real run publishes by itself")
+    state = runner.start(tools, arguments.loop, rehearsal=arguments.dry_run)
+    if arguments.export and state["outcome"] == "rehearsed":
+        runner.export(state, arguments.export)
+    return _report(state)
 
-    paths = {key: str(value) for key, value in configuration_paths(load(args.config)).items()}
-    if args.json:
-        print(json.dumps(paths, sort_keys=True))
-    else:
-        for owner, path in paths.items():
-            print(f"{owner}: {path}")
+
+def _publish(arguments: argparse.Namespace, tools: Tools) -> int:
+    return _report(runner.publish_exported(tools, arguments.file))
+
+
+def _answer(arguments: argparse.Namespace, tools: Tools) -> int:
+    waiting = runner.waiting(tools, arguments.run)
+    print(f"{waiting['published']['url']}\n{waiting['detail']}")
+    if tools.actor.channel == "terminal":
+        # Typed out, so that an approval is never one key pressed too many.
+        number = str(waiting["published"]["number"])
+        if input(f"Type {number} to {arguments.decision} this pull request: ").strip() != number:
+            print("nothing was done")
+            return 1
+    return _report(runner.answer(tools, arguments.run, arguments.decision, arguments.reason))
+
+
+def _resume(arguments: argparse.Namespace, tools: Tools) -> int:
+    return _report(runner.resume(tools, arguments.run))
+
+
+def _follow_up(arguments: argparse.Namespace, tools: Tools) -> int:
+    if arguments.export and not arguments.dry_run:
+        raise ConfigError("--export belongs to --dry-run; a real run publishes by itself")
+    state = runner.follow_up(tools, rehearsal=arguments.dry_run)
+    if state is None:
+        print("no open pull request needs anything")
+        return 0
+    if arguments.export and state["outcome"] == "rehearsed":
+        runner.export(state, arguments.export)
+    return _report(state)
+
+
+def _watch(arguments: argparse.Namespace, projects: list[Tools]) -> int:
+    """Run the loops in turn, and take up pull requests again, until somebody stops it."""
+    watching.watch(
+        projects, arguments.every, lambda state: _report(state) == 0, tuple(arguments.loops)
+    )
+    # It gave up on purpose, so the system that keeps it running has to leave it.
     return 0
 
 
-def _harness_target(config: Config) -> dict[str, Any]:
-    """Where the audit would read its Harness from, and what can read it.
-
-    Validating the orchestrator's copy while the session runs elsewhere reported `clean` for a
-    remote checkout that has no entrypoint — the one thing these commands exist to catch.
-    """
-
-    from touchstone.execution import build
-
-    target: dict[str, Any] = {
-        "target_checkout": Path(config.execution_repo),
-        "executor": build(config),
-    }
-    if config.harness is not None and config.harness.mode == "embedded":
-        # A run builds its worktree from the fetched default branch, never from whatever the
-        # clone has checked out. Checking the working tree passed on a feature branch and then
-        # blocked at run time.
-        target["revision"] = f"origin/{config.forge.default_branch}"
-    return target
-
-
-def _config_check(args: argparse.Namespace) -> int:
-    from touchstone.harnesses import HarnessResolutionError, cleanup_harness, resolve_harness
-
-    config = load(args.config)
-    if config.harness is None:
-        payload = {
-            "status": "clean",
-            "reason": "legacy-instruction-discovery",
-            "detail": "no explicit [harness]; repository instruction discovery is unchanged",
-        }
-    else:
+def _adopted(actor: Actor) -> list[Tools]:
+    """The projects of this machine. One that cannot be read does not stop the others."""
+    found = []
+    for root in adopted():
         try:
-            context = resolve_harness(config, **_harness_target(config))
-        except HarnessResolutionError as exc:
-            payload = {"status": "blocked", "reason": exc.reason_code, "detail": exc.detail}
-            _print_payload(payload, json_output=args.json)
-            return 3
-        payload = {
-            "status": "clean",
-            "reason": "harness-resolved",
-            "detail": f"{context.mode}:{context.source}@{context.revision}",
-        }
-        cleanup_harness(context)
-    _print_payload(payload, json_output=args.json)
+            found.append(runner.assemble(root, actor))
+        except ConfigError as error:
+            print(f"touchstone: {error}", file=sys.stderr)
+    if not found:
+        raise ConfigError("no project was adopted here; `touchstone adopt owner/name` does it")
+    return found
+
+
+def _adopt(arguments: argparse.Namespace) -> int:
+    """Make a project this machine's to work on, without a change to the project."""
+    settings = adopting.adopt(arguments.project, merges=arguments.merge, alone=arguments.alone)
+    print(f"{arguments.project} is kept in {checkout_for(arguments.project)}")
+    print(f"its settings are in {settings}", flush=True)
+    tools = runner.assemble(checkout_for(arguments.project), _actor("adopt"))
+    found = [(name, problem) for name, problem in onboarding.problems(tools) if problem]
+    if not found:
+        print("trying its tests in the sandbox", flush=True)
+        problem = adopting.trial(tools)
+        found = [("tests", problem)] if problem else []
+    for name, problem in found:
+        print(f"{name:<10} {problem}")
+    if not found:
+        print("ready: `touchstone watch --all` works on it")
+    return 1 if found else 0
+
+
+def _task(arguments: argparse.Namespace, tools: Tools) -> int:
+    task = runner.set_task(tools, arguments.text)
+    print(f"{task.id}  waits for touchstone watch")
     return 0
 
 
-def _config_show(args: argparse.Namespace) -> int:
-    import tomli_w
-
-    from touchstone.inspection import effective_configuration, redacted_configuration
-
-    payload = (
-        effective_configuration(load(args.config))
-        if args.effective
-        else redacted_configuration(load(args.config))
-    )
-    if args.json:
-        print(json.dumps(payload, sort_keys=True))
-    elif args.effective:
-        for field, record in payload.items():
-            print(f"{field} = {record['value']!r} ({record['source']})")
-    else:
-        print(tomli_w.dumps(payload), end="")
-    return 0
+def _report(state: State) -> int:
+    print(f"{state['run']}  {state['outcome']}: {state['detail']}", flush=True)
+    if state.get("published"):
+        print(state["published"]["url"])
+    if state["outcome"] == "waiting":
+        print(f"Decide with: touchstone answer {state['run']} approve|close")
+    if state["outcome"] in ("error", "paused"):
+        print(f"Continue with: touchstone resume {state['run']}")
+    return 0 if state["outcome"] in FINE else 1
 
 
-def _config_explain(args: argparse.Namespace) -> int:
-    from touchstone.inspection import explain_configuration_field
-
-    payload = explain_configuration_field(load(args.config), args.field)
-    if args.json:
-        print(json.dumps(payload, sort_keys=True))
-    else:
-        print(f"{payload['field']} = {payload['value']!r}")
-        print(f"source: {payload['source']}")
-    return 0
-
-
-def _harness_register(args: argparse.Namespace) -> int:
-    from touchstone.harnesses import register_harness
-
-    path = register_harness(args.source, args.path)
-    print(f"registered {args.source} in {path}")
-    return 0
-
-
-def _harness_list(args: argparse.Namespace) -> int:
-    from touchstone.harnesses import load_registry
-
-    entries = {source: str(path) for source, path in load_registry().items()}
-    if args.json:
-        print(json.dumps(entries, sort_keys=True))
-    else:
-        for source, path in entries.items():
-            print(f"{source}: {path}")
-    return 0
-
-
-def _harness_resolve(args: argparse.Namespace) -> int:
-    from touchstone.harnesses import HarnessResolutionError, cleanup_harness, resolve_harness
-
-    config = load(args.config)
-    try:
-        context = resolve_harness(config, **_harness_target(config))
-    except HarnessResolutionError as exc:
-        _print_payload(
-            {"status": "blocked", "reason": exc.reason_code, "detail": exc.detail},
-            json_output=args.json,
+def _runs(arguments: argparse.Namespace, tools: Tools) -> int:
+    print("started                   run           outcome       seconds   cost     tokens")
+    for row in tools.journal.runs(arguments.limit):
+        cost = "unknown" if row["cost"] is None else f"${row['cost']:.2f}"
+        tokens = (row["tokens_in"] or 0) + (row["tokens_out"] or 0)
+        print(
+            f"{row['started'][:19]}Z      {row['id']}  {row['outcome'] or 'running':<12}"
+            f"  {row['seconds'] or 0:7.1f}   {cost:<7}  {tokens}"
         )
-        return 3
-    payload = {
-        "status": "clean",
-        "mode": context.mode,
-        "source": context.source,
-        "entrypoint": context.entrypoint.relative_to(context.context_root).as_posix(),
-        "revision": context.revision,
-        "evidence": list(context.evidence),
-    }
-    cleanup_harness(context)
-    _print_payload(payload, json_output=args.json)
     return 0
 
 
-def _harness_unregister(args: argparse.Namespace) -> int:
-    from touchstone.harnesses import unregister_harness
-
-    path = unregister_harness(args.source)
-    print(f"unregistered {args.source} from {path}")
+def _coverage(arguments: argparse.Namespace, tools: Tools) -> int:
+    """How far each loop has got with the code as it is on the remote now."""
+    base = tools.workspace.fetch()
+    for loop in sorted(tools.config.loop):
+        if tools.config.loop[loop].source == "checks":
+            continue
+        found = standing(tools, loop, base)
+        total = found.searched + len(found.left)
+        share = f"{found.searched / total:.0%}" if total else "nothing to search"
+        print(f"{loop:<12} {found.searched} of {total} files searched ({share})")
+        for path in found.left[: arguments.limit]:
+            print(f"  next  {path}")
     return 0
 
 
-def _print_payload(payload: dict[str, object], *, json_output: bool) -> None:
-    if json_output:
-        print(json.dumps(payload, sort_keys=True))
+def _results(arguments: argparse.Namespace, tools: Tools) -> int:
+    learn(tools)
+    measured = results.measure(tools.journal, arguments.days)
+    if arguments.json:
+        print(json.dumps(measured, indent=2))
     else:
-        print(" · ".join(f"{key}={value}" for key, value in payload.items()))
+        print("\n".join(results.describe(measured, arguments.days)))
+    return 0
 
 
-def _init(args: argparse.Namespace) -> int:
-    from touchstone.execution.local import LocalExecutor
-    from touchstone.initialize import InitOptions, initialize
-    from touchstone.profiles.materialize import (
-        ambiguous_package_managers,
-        detect_package_managers,
+def _show(arguments: argparse.Namespace, tools: Tools) -> int:
+    lines = console.describe(tools, arguments.run)
+    if not lines:
+        raise ConfigError(f"there is no run {arguments.run}")
+    print("\n".join(lines))
+    return 0
+
+
+def _permissions(arguments: argparse.Namespace, tools: Tools) -> int:
+    rules = tools.config.permissions
+    if arguments.path:
+        for path in arguments.path:
+            read, change = rules.files.why_not_read(path), rules.files.why_not_change(path)
+            person = "a person looks" if rules.files.is_protected(path) else "no person needed"
+            print(path)
+            print(f"  read    {read or 'yes'}")
+            print(f"  change  {change or f'yes, {person}'}")
+        return 0
+    for role in get_args(Role):
+        print(f"{role:<11} {', '.join(rules.tools(role))}")
+    for channel in get_args(Channel):
+        print(f"{channel:<11} {', '.join(rules.actions(channel)) or 'nothing'}")
+    named = ", ".join(rules.approvers) or "every account"
+    print(f"approvers   {named} with {rules.approver_level} permission on GitHub")
+    for name, patterns in rules.files:
+        print(f"{name:<11} {', '.join(patterns) or '-'}")
+    print(f"built in    never read: {', '.join(SECRET)}")
+    print(f"            always a person: {', '.join(p for p in PROTECTED if p not in SECRET)}")
+    return 0
+
+
+def _audit(arguments: argparse.Namespace, tools: Tools) -> int:
+    if arguments.verify:
+        broken = tools.audit.broken()
+        print("every entry is as it was written" if broken is None else f"entry {broken} is wrong")
+        return 0 if broken is None else 1
+    for row in tools.audit.entries(arguments.limit, refused=arguments.refused):
+        answer = "allowed" if row["allowed"] else "REFUSED"
+        print(
+            f"{row['at'][:19]}Z  {answer}  {row['channel']}/{row['actor']}"
+            f"  {row['action']} {row['target']}" + (f"  ({row['reason']})" if row["reason"] else "")
+        )
+    return 0
+
+
+def _service(arguments: argparse.Namespace, tools: Tools) -> int:
+    root = runner.repository(arguments.repository)
+    command = ("--repository", str(root), "watch", "--every", arguments.every)
+    name = tools.config.project.repository.replace("/", ".")
+    print(service.describe(name, command, tools.journal.path.parent / "watch.log"))
+    return 0
+
+
+def _serve(arguments: argparse.Namespace) -> int:
+    """Answer the app until somebody stops it. About several projects, so not with one's tools."""
+    given = tuple(
+        dict.fromkeys(
+            runner.repository(path)
+            for path in arguments.checkouts or ([] if arguments.all else [Path.cwd()])
+        )
     )
+    roots = tuple(dict.fromkeys((*given, *(adopted() if arguments.all else ()))))
+    if not arguments.allow and not arguments.local:
+        raise ConfigError("name who may look with --allow, or use --local for this machine alone")
+    places = {state_directory(configuration(root)) for root in roots}
+    if len(places) < len(roots):
+        raise ConfigError("two of these projects keep their state in the same place")
+    if arguments.service:
+        command = ["serve", *map(str, given), "--port", str(arguments.port)]
+        command += ["--all"] if arguments.all else []
+        for option, values in (("--allow", arguments.allow), ("--actions", arguments.actions)):
+            command += [part for value in values for part in (option, value)]
+        for name, repositories in arguments.project:
+            command += ["--project", f"{name}={','.join(repositories)}"]
+        command += ["--local"] if arguments.local else []
+        log = min(places).parent / "serve.log"
+        print(service.describe("serve", command, log))
+        return 0
+    grouped = [repository for _, each in arguments.project for repository in each]
+    names = [name for name, _ in arguments.project]
+    if len(set(grouped)) < len(grouped) or len(set(names)) < len(names):
+        raise ConfigError("a repository belongs to one project, and a project is named once")
+    desk = serving.Desk(roots, tuple(arguments.actions), dict(arguments.project))
+    gate = Gate(tuple(arguments.allow), local=arguments.local)
+    machines = control_settings.load()
+    control = Control(machines, states_directory() / "control.sqlite")
+    where = environments(machines.machines, control.machines.shells())
+    usage = Usage(
+        states_directory() / "usage.sqlite",
+        tuple(Path(each) if each else Path.home() / ".claude" for each in choices.homes().values()),
+        here=where[0].machine,
+        others={each.machine: each.shell for each in where if each.shell},
+    )
+    usage.begin()
+    providers = Providers(where)
 
-    executor = LocalExecutor()
-    from touchstone.discovery import discover_project
+    def changed(provider: str, machine: str) -> None:
+        providers.forget(provider, machine)
+        control.sessions.forget(machine)
 
-    discovered = discover_project(args.path, executor)
-    engine = args.engine
-    model = args.model
-    workflows = tuple(args.workflow or ())
-    schedule = args.schedule
-    package_manager = args.package_manager
-    visibility = args.visibility
-    wake_minutes = args.wake_minutes
-    if args.non_interactive:
-        missing_workflow = args.backend == "actions" and not workflows
-        if not engine or not model or not schedule or missing_workflow:
-            raise ConfigError(
-                "non-interactive init requires --engine, --model, and --schedule; "
-                "the actions backend also requires at least one --workflow"
-            )
-        if args.backend == "actions":
-            visibility = visibility or "public"
+    control.programs.changed = changed
+    control.lately.add("github", desk.actions)
+    control.lately.add("providers", providers)
+    more = (
+        *routes(control, gate),
+        *drawing.routes(control, gate),
+        *planned.routes(control, gate),
+        *reporting.routes(desk, control, usage, gate),
+        *pulling.routes(desk, control, gate),
+        *ci_pages.routes(desk, gate),
+        *ci_agents.routes(desk, control, providers, gate),
+        *ci_deeds.routes(desk, control, gate),
+        *outside.routes(desk, control, gate),
+        *own_icons.routes(control, gate),
+        *choosing.routes(desk, providers, usage, gate),
+    )
+    app = serving.build(desk, gate, more)
+    control.lately.begin()
+    # Behind the process that holds the port, which says for itself where it answers.
+    place: dict[str, Any] = {"uds": str(arguments.socket)}
+    if arguments.socket is None:
+        place = {"host": serving.HOST, "port": arguments.port}
+        print(f"answering on http://{serving.HOST}:{arguments.port}", flush=True)
+    try:
+        # Films and sound are small already, and to make them smaller again only takes time.
+        uvicorn.run(
+            app,
+            **place,
+            log_level="warning",
+            access_log=False,
+            ws_per_message_deflate=False,
+            # An answer that waits for news, or a screen that is looked at, would keep it here.
+            timeout_graceful_shutdown=1,
+        )
+    finally:
+        control.lately.write()
+        control.simulators.close()
+        if control.ear:
+            control.ear.close()
+    return 0
+
+
+def _mcp(arguments: argparse.Namespace, tools: Tools) -> int:
+    console.build(tools).run("stdio")
+    return 0
+
+
+def _doctor(arguments: argparse.Namespace, tools: Tools) -> int:
+    found = onboarding.problems(tools)
+    for name, problem in found:
+        print(f"{name:<10} {problem or 'ok'}")
+    return 1 if any(problem for _, problem in found) else 0
+
+
+def _eval(arguments: argparse.Namespace, tools: Tools) -> int:
+    config = tools.config
+    trials = []
+    try:
+        for trial in measure.measure(
+            arguments.kind,
+            tools.engine,
+            config.model,
+            config.sandbox.kind,
+            state_directory(config),
+            only=tuple(arguments.case),
+            trials=arguments.trials,
+        ):
+            trials.append(trial)
+            mark = "pass" if trial.passed else "FAIL"
+            print(f"{mark}  {trial.case:<28} {trial.answer}: {trial.detail}", flush=True)
+    except ValueError as error:
+        raise ConfigError(str(error)) from None
+    measured = measure.report(arguments.kind, config.model, trials)
+    cost = "unknown" if measured["cost"] is None else f"${measured['cost']:.2f}"
+    print(f"{measured['passed']} of {measured['tried']} right, {cost}, {measured['tokens']} tokens")
+    if arguments.out:
+        measure.save(arguments.out, measured)
+    if arguments.against:
+        changes = measure.compare(json.loads(arguments.against.read_text()), measured)
+        print("\n".join(changes) or "no case changed")
+        return 1 if any(line.startswith("WORSE") for line in changes) else 0
+    return 0
+
+
+def _repository(text: str) -> str:
+    if not re.fullmatch(r"[\w.-]+/[\w.-]+", text):
+        raise argparse.ArgumentTypeError("write it like owner/name")
+    return text
+
+
+def _repositories(text: str) -> str:
+    if not re.fullmatch(r"[\w.-]+/([\w.-]+|\*)", text):
+        raise argparse.ArgumentTypeError("write it like owner/name, or owner/* for all of them")
+    return text
+
+
+def _project(text: str) -> tuple[str, tuple[str, ...]]:
+    """`Name=owner/one,owner/two`."""
+    name, _, rest = text.partition("=")
+    repositories = tuple(part.strip() for part in rest.split(","))
+    if not name.strip() or not all(re.fullmatch(r"[\w.-]+/[\w.-]+", each) for each in repositories):
+        raise argparse.ArgumentTypeError("write it like Name=owner/one,owner/two")
+    return name.strip(), repositories
+
+
+def _interval(text: str) -> int:
+    found = re.fullmatch(r"(\d+)([mhd])", text)
+    seconds = int(found.group(1)) * _UNITS[found.group(2)] if found else 0
+    if seconds < 60:
+        raise argparse.ArgumentTypeError("write it like 30m, 4h or 1d")
+    return seconds
+
+
+def _written_interval(text: str) -> str:
+    """Checked like an interval, and kept as written for somebody else to read."""
+    _interval(text)
+    return text
+
+
+def _panel(arguments: argparse.Namespace) -> int:
+    """Answers in JSON, for the app on this Mac."""
+    what, about = arguments.what, arguments.about
+    if what in ("state", "sharing", "conditions"):
+        told: Any = getattr(panel, what)()
+    elif what == "repair":
+        told = panel.repair(TypeAdapter(panel.Repair).validate_python(about))
+    elif what == "change":
+        told = panel.change(about or panel.MACHINE, panel.given(sys.stdin.read()))
     else:
-        engine = engine or input("Engine (codex or claude) [codex]: ").strip() or "codex"
-        model = model or input("Model: ").strip()
-        if args.backend == "actions" and not workflows:
-            workflow = input("Required workflow [ci.yml]: ").strip() or "ci.yml"
-            workflows = (workflow,)
-        schedule = schedule or input("Schedule [hourly@00]: ").strip() or "hourly@00"
-        if args.backend == "actions":
-            visibility = (
-                visibility
-                or input("Repository visibility (public or private) [public]: ").strip()
-                or "public"
-            )
-            default_wake = 15 if visibility == "public" else 60
-            if wake_minutes is None:
-                wake_raw = input(f"GitHub Actions wake minutes [{default_wake}]: ").strip()
-                try:
-                    wake_minutes = int(wake_raw) if wake_raw else default_wake
-                except ValueError:
-                    raise ConfigError("GitHub Actions wake minutes must be an integer") from None
-        managers = detect_package_managers(discovered.root)
-        ambiguous = ambiguous_package_managers(managers)
-        if package_manager is None and ambiguous:
-            choices = "/".join(ambiguous[0])
-            package_manager = input(f"Package manager ({choices}): ").strip() or None
-    if engine not in ("codex", "claude"):
-        raise ConfigError("engine must be 'codex' or 'claude'")
-    report = initialize(
-        InitOptions(
-            start=args.path,
-            engine=engine,
-            model=model or "",
-            backend=args.backend,
-            workflows=workflows,
-            schedule=schedule or "hourly@00",
-            timezone=args.timezone,
-            visibility=visibility,
-            wake_minutes=wake_minutes,
-            profiles=tuple(args.profile or ()),
-            package_manager=package_manager,
-            output=args.output,
-            force=args.force,
-            discovered=discovered,
+        name = TypeAdapter(panel.Service).validate_python(about)
+        if what == "arguments":
+            told = panel.start_with(name, json.loads(sys.stdin.read()), _parser().parse_args)
+        else:
+            told = panel.restart(name) if what == "restart" else panel.stop(name)
+    print(TypeAdapter(Any).dump_json(told).decode())
+    return 0
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="touchstone", description=__doc__)
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    parser.add_argument("--repository", type=Path, default=Path.cwd(), help="default: here")
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    commands.add_parser("init", help="write a first touchstone.toml")
+
+    setting = commands.add_parser(
+        "setup", help="get this machine and your phone ready, step by step; asks before it changes"
+    )
+    setting.add_argument("--port", type=int, default=setup.PORT)
+
+    panel_ = commands.add_parser("panel", help="what the app on this Mac shows and changes")
+    panel_.add_argument(
+        "what",
+        choices=(
+            *("state", "sharing", "conditions"),
+            *("repair", "change", "arguments", "restart", "stop"),
         ),
-        executor,
     )
-    print(f"wrote {report.root}")
-    print(f"generated {report.generated}")
-    return 0
+    panel_.add_argument("about", nargs="?", default="")
 
+    doctor = commands.add_parser("doctor", help="check the login, the sandbox and GitHub")
+    doctor.set_defaults(handler=_doctor)
 
-def _profile_detect(args: argparse.Namespace) -> int:
-    import json
-    from dataclasses import asdict
+    run = commands.add_parser("run", help="look for one defect now")
+    run.add_argument("loop", help="which loop, by its [loop.*] name")
+    run.add_argument("--dry-run", action="store_true", help="do everything except publish")
+    run.add_argument("--export", type=Path, help="with --dry-run: keep the change in this file")
+    run.set_defaults(handler=_run)
 
-    from touchstone.profiles.materialize import detect_repository
+    task = commands.add_parser("task", help="set a task, which `watch` carries out next")
+    task.add_argument("text", help="what is to be done, in your own words")
+    task.set_defaults(handler=_task)
 
-    discovery, matches, _catalog = detect_repository(args.path)
-    payload = {
-        "targets": [
-            {
-                "id": target.id,
-                "path": target.path.as_posix(),
-                "profiles": [
-                    match.profile for match in matches[target.id] if match.verdict == "confirmed"
-                ],
-                "matches": [asdict(match) for match in matches[target.id]],
-                "dependencies": list(target.dependencies),
-            }
-            for target in discovery.targets
-        ],
-        "candidates": [candidate.path.as_posix() for candidate in discovery.candidates],
-        "excluded": [path.as_posix() for path in discovery.excluded],
-        "warnings": list(discovery.warnings),
-    }
-    if args.json:
-        print(json.dumps(payload, indent=2))
-    else:
-        for target in payload["targets"]:
-            print(f"{target['id']}: {', '.join(target['profiles'])}")
-        for candidate in payload["candidates"]:
-            print(f"candidate: {candidate}")
-        for warning in payload["warnings"]:
-            print(f"warning: {warning}")
-    return 0
+    follow = commands.add_parser(
+        "follow-up", help="deal with failed checks and comments on an open pull request"
+    )
+    follow.add_argument("--dry-run", action="store_true", help="do everything except publish")
+    follow.add_argument("--export", type=Path, help="with --dry-run: keep the result in this file")
+    follow.set_defaults(handler=_follow_up)
 
+    publish = commands.add_parser("publish", help="publish a change that --export kept")
+    publish.add_argument("file", type=Path)
+    publish.set_defaults(handler=_publish)
 
-def _profile_diff(args: argparse.Namespace) -> int:
-    from touchstone.profiles.materialize import profile_diff
+    permissions = commands.add_parser("permissions", help="who and what may do what")
+    permissions.add_argument("path", nargs="*", help="explain what models may do with these")
+    permissions.set_defaults(handler=_permissions)
 
-    report = profile_diff(load(args.config))
-    print(report.diff if report.changed else "generated Profile configuration is current")
-    return 3 if report.changed else 0
+    audit = commands.add_parser("audit", help="who was allowed or refused what")
+    audit.add_argument("--limit", type=int, default=50)
+    audit.add_argument("--refused", action="store_true", help="only what was refused")
+    audit.add_argument("--verify", action="store_true", help="check that no entry was altered")
+    audit.set_defaults(handler=_audit)
 
+    service_ = commands.add_parser("service", help="print a system service that runs `watch`")
+    service_.add_argument(
+        "--every", type=_written_interval, default="4h", help="pause between runs"
+    )
+    service_.add_argument("--all", action="store_true", help="for every project that was adopted")
+    service_.set_defaults(handler=_service)
 
-def _profile_refresh(args: argparse.Namespace) -> int:
-    from touchstone.profiles.materialize import refresh_profiles
+    serve = commands.add_parser("serve", help="let the phone app see what is going on")
+    serve.add_argument("checkouts", nargs="*", type=Path, help="projects to show; default: here")
+    serve.add_argument(
+        "--allow", action="append", default=[], help="a Tailscale login that may look; repeatable"
+    )
+    serve.add_argument(
+        "--actions",
+        action="append",
+        default=[],
+        type=_repositories,
+        help="also show the GitHub Actions of owner/name, or of owner/*; repeatable",
+    )
+    serve.add_argument(
+        "--project",
+        action="append",
+        default=[],
+        type=_project,
+        metavar="NAME=REPOSITORY,...",
+        help="show these repositories as one project; repeatable",
+    )
+    serve.add_argument("--all", action="store_true", help="also every project that was adopted")
+    serve.add_argument("--local", action="store_true", help="answer programs here without a login")
+    serve.add_argument("--port", type=int, default=setup.PORT)
+    serve.add_argument("--socket", type=Path, help=argparse.SUPPRESS)
+    serve.add_argument("--service", action="store_true", help="print a system service instead")
 
-    config = load(args.config)
-    report = refresh_profiles(config.source.path, write=args.write)
-    if report.diff:
-        print(report.diff)
-    if report.written:
-        print(f"wrote {report.path}")
-    elif not report.changed:
-        print("generated Profile configuration is current")
-    return 3 if report.changed and not args.write else 0
+    watch = commands.add_parser("watch", help="keep running: the loops in turn, and follow-ups")
+    watch.add_argument("loops", nargs="*", help="default: every loop")
+    watch.add_argument("--every", type=_interval, default="4h", help="pause between runs")
+    watch.add_argument("--all", action="store_true", help="every project that was adopted")
 
-
-def _validate(args: argparse.Namespace) -> int:
-    from touchstone import execution
-    from touchstone.validation import prepare, validate
-
-    config = load(args.config)
-    if args.target:
-        targets = tuple(args.target)
-    elif args.loop:
-        targets = config.loop(args.loop).targets
-    else:
-        targets = tuple(config.targets)
-    executor = execution.build(config)
-    preparation = prepare(config, targets, executor)
-    for result in preparation.results:
-        print(f"prepare {result.target}: {result.reason} — {' '.join(result.argv)}")
-    if preparation.outcome == "blocked":
-        return 3
-    report = validate(config, targets, executor)
-    for result in report.results:
-        print(f"validate {result.target}: {result.reason} — {' '.join(result.argv)}")
-        if result.reason not in {"passed", "disabled"}:
-            detail = (result.stderr or result.stdout).strip()
-            if detail:
-                print(f"  {detail[-400:]}")
-    return 3 if report.blocked else 0
-
-
-def _doctor(args: argparse.Namespace) -> int:
-    from touchstone.doctor import build_context, run_doctor
-
-    config = load(args.config)
-    report = run_doctor(config, build_context(config, offline=args.offline))
-    if args.json:
-        print(report.to_json())
-    else:
-        for check in report.checks:
-            print(f"{check.level:4} {check.id}: {check.summary}")
-            if check.repair:
-                print(f"     repair: {check.repair}")
-    return report.exit_code
-
-
-def _setup(args: argparse.Namespace) -> int:
-    import json
-    from dataclasses import asdict
-
-    from touchstone.setup import setup
-
-    config = load(args.config)
-    report = setup(config, dry_run=args.dry_run)
-    if args.json:
-        print(json.dumps(asdict(report), indent=2))
-    else:
-        action = "would configure" if args.dry_run else "configured"
-        print(f"{action} state at {config.state_dir}")
-        for label in report.planned_labels:
-            print(f"  label: {label}")
-    return 0
-
-
-def _sync(args: argparse.Namespace) -> int:
-    from touchstone.execution.local import LocalExecutor
-    from touchstone.fleet import (
-        FleetError,
-        load_project,
-        render_compose,
-        sync_check,
-        sync_propose,
+    adopt = commands.add_parser(
+        "adopt", help="work on a project of GitHub, with settings kept on this machine"
+    )
+    adopt.add_argument("project", type=_repository, metavar="owner/name")
+    adopt.add_argument(
+        "--merge", action="store_true", help="merge what needs no decision once its checks pass"
+    )
+    adopt.add_argument(
+        "--alone", action="store_true", help="ask nobody: merge whatever passes every check"
     )
 
-    try:
-        project = load_project(
-            Path(args.project), checkout_map=Path(args.checkouts) if args.checkouts else None
-        )
-    except FleetError as exc:
-        print(f"touchstone: {exc}", file=sys.stderr)
-        return 78
-    if args.compose:
-        destination = Path(args.compose)
-        # Compose resolves a relative volume source against the file's own
-        # directory, so the file has to know where it is being written.
-        rendered = render_compose(project, base=destination.parent)
-        if destination.exists() and destination.read_text(encoding="utf-8") == rendered:
-            print(f"{destination}: current")
-            return 0
-        if args.check:
-            print(f"{destination}: drifted")
-            return 3
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        destination.write_text(rendered, encoding="utf-8")
-        print(f"wrote {destination}")
-        return 0
-    if args.pr:
-        report = sync_propose(project, LocalExecutor(), branch_prefix="touchstone/fleet-")
-        for slug, branch in report.proposed:
-            print(f"{slug}: opened a pull request from {branch}")
-        for slug in report.unchanged:
-            print(f"{slug}: current")
-        for slug, detail in report.failed:
-            print(f"{slug}: {detail}", file=sys.stderr)
-        return report.exit_code
-    check = sync_check(project)
-    for slug in check.matched:
-        print(f"{slug}: current")
-    for slug in check.drifted:
-        state = "absent" if slug in check.missing else "drifted"
-        print(f"{slug}: {state}")
-    if check.drifted:
-        print(
-            f"{len(check.drifted)} member(s) differ from the {project.name!r} project; "
-            "run 'touchstone sync --pr' to propose the change",
-            file=sys.stderr,
-        )
-    return check.exit_code
+    answer = commands.add_parser("answer", help="decide about a change that waits for you")
+    answer.add_argument("run")
+    answer.add_argument("decision", choices=("approve", "close"))
+    answer.add_argument("--reason", default="", help="kept, and told to later runs")
+    answer.set_defaults(handler=_answer)
+
+    resume = commands.add_parser("resume", help="continue a run that was cut short")
+    resume.add_argument("run")
+    resume.set_defaults(handler=_resume)
+
+    runs = commands.add_parser("runs", help="what the latest runs did, and what they took")
+    runs.add_argument("--limit", type=int, default=20)
+    runs.set_defaults(handler=_runs)
+
+    coverage = commands.add_parser("coverage", help="which code each loop has searched")
+    coverage.add_argument("--limit", type=int, default=10, help="how many unsearched files to name")
+    coverage.set_defaults(handler=_coverage)
+
+    measured = commands.add_parser("results", help="what became of the pull requests, and the use")
+    measured.add_argument("--days", type=int, default=30)
+    measured.add_argument("--json", action="store_true")
+    measured.set_defaults(handler=_results)
+
+    show = commands.add_parser("show", help="one run step by step, with every tool call")
+    show.add_argument("run")
+    show.set_defaults(handler=_show)
+
+    mcp = commands.add_parser("mcp", help="serve runs and findings to another assistant")
+    mcp.set_defaults(handler=_mcp)
+
+    evaluate = commands.add_parser("eval", help="measure the models on known cases; uses quota")
+    evaluate.add_argument("kind", choices=("review", "repair"))
+    evaluate.add_argument("--case", action="append", default=[], help="only this one; repeatable")
+    evaluate.add_argument("--trials", type=int, default=1)
+    evaluate.add_argument("--out", type=Path, help="keep the report as JSON")
+    evaluate.add_argument("--against", type=Path, help="compare with an earlier report")
+    evaluate.set_defaults(handler=_eval)
+    return parser
 
 
-def _actions_init(args: argparse.Namespace) -> int:
-    from touchstone.hosted.workflow import (
-        ActionPins,
-        actions_diff,
-        render_workflow,
-        resolve_action_sha,
-    )
-
-    config = load(args.config)
-    action_sha = args.action_sha or resolve_action_sha(config)
-    report = actions_diff(
-        config.repo_path,
-        render_workflow(config, ActionPins(), action_sha=action_sha),
-    )
-    if report.changed:
-        print(report.diff)
-        if args.check:
-            return 3
-        report.write()
-        print(f"wrote {report.path}")
-    else:
-        print("GitHub Actions workflow is current")
-    return 0
-
-
-def _actions_setup(args: argparse.Namespace) -> int:
-    import getpass
-
-    from touchstone.hosted.app_setup import ActionsSetup, SetupOptions
-
-    config = load(args.config)
-    manual_code = getpass.getpass("One-time GitHub App manifest code: ") if args.manual_code else ""
-    report = ActionsSetup(config).run(
-        SetupOptions(
-            check=args.check,
-            owner_type="organization" if args.organization else "user",
-            callback_port=args.callback_port,
-            callback_timeout_seconds=args.callback_timeout,
-            manual_code=manual_code,
-        )
-    )
-    print(f"GitHub Actions setup: {report.state} ({report.step})")
-    if report.repair:
-        print(f"repair: {report.repair}")
-    return 0 if report.state == "complete" else 3
-
-
-def _hosted(args: argparse.Namespace) -> int:
-    from touchstone.hosted.runtime import (
-        CandidateIntegrityError,
-        install_stage,
-        run_stage,
-    )
-
-    config = load(args.config)
-    try:
-        if args.stage == "install":
-            install_stage(config, for_stage=args.for_stage)
-            return 0
-        result = run_stage(config, args.stage)
-    except CandidateIntegrityError as exc:
-        print(f"touchstone hosted: {exc}", file=sys.stderr)
-        return 3
-    # Say why on the way out. A blocked or failed stage used to return its exit
-    # code silently, so a runner log showed sixteen seconds of nothing and
-    # "Process completed with exit code 3"; the reason existed only inside an
-    # uploaded artifact, which is not where anyone looks first.
-    print(
-        _hosted_summary(args.stage, result),
-        file=sys.stderr if result.outcome != "completed" else sys.stdout,
-    )
-    if result.outcome == "blocked":
-        return 3
-    if result.outcome == "failed":
-        return 1
-    return 0
-
-
-def _hosted_summary(stage: str, result) -> str:  # type: ignore[no-untyped-def]
-    parts = [f"touchstone {stage}: {result.outcome}"]
-    for label, value in (
-        ("loop", result.loop),
-        ("reason", result.reason_code),
-        ("change", result.change_state),
-        ("candidate", result.candidate_id),
-        ("clean start", result.clean_start_reason),
-        ("state", getattr(result, "state_note", "")),
-    ):
-        if value:
-            parts.append(f"{label}={value}")
-    if result.partial:
-        parts.append("partial=true")
-    return " · ".join(parts)
-
-
-def _status(args: argparse.Namespace) -> int:
-    import json
-
-    from touchstone.nodes.context import configure
-    from touchstone.status import collect_status
-
-    config = load(args.config)
-    report = collect_status(config, configure(config), scheduler=_scheduler(config))
-    if args.json:
-        print(json.dumps(report.to_dict(), indent=2))
-        return 0
-    if not report.findings:
-        print("no recorded findings")
-    for finding in report.findings:
-        pull = f" #{finding['pr']}" if finding.get("pr") is not None else ""
-        print(f"{finding['loop']}: {finding['state']}{pull} — {finding['title']}")
-    for run in report.last_runs:
-        print(f"last {run.get('loop', 'unknown')}: {run.get('outcome', 'unknown')}")
-    if report.scheduler:
-        installed = len(report.scheduler["installed"])
-        missing = len(report.scheduler["missing"])
-        print(
-            f"scheduler: {report.scheduler['adapter']} ({installed} installed, {missing} missing)"
-        )
-    return 0
-
-
-def _reconcile(args: argparse.Namespace) -> int:
-    import json
-
-    from touchstone.nodes.context import configure
-    from touchstone.status import reconcile_status
-
-    config = load(args.config)
-    report = reconcile_status(config, configure(config))
-    if args.json:
-        print(json.dumps(report, indent=2))
-    else:
-        for loop, fields in report.items():
-            summary = ", ".join(
-                f"{name}={len(values)}" for name, values in fields.items() if values
-            )
-            print(f"{loop}: {summary or 'no lifecycle changes'}")
-    failed = any(
-        fields["failed"] or fields["inconclusive"] or fields["partial_unresolved"]
-        for fields in report.values()
-    )
-    return 1 if failed else 0
-
-
-def _scheduler(config):  # type: ignore[no-untyped-def]
-    from touchstone.execution.local import LocalExecutor
-    from touchstone.scheduling import current_scheduler
-
-    try:
-        # The configured executor owns repository/model work. Native user
-        # timers belong to the machine running this CLI, even when that work
-        # is delegated to an SSH target.
-        return current_scheduler(LocalExecutor())
-    except RuntimeError as exc:
-        raise ConfigError(str(exc)) from None
-
-
-def _install_scheduler(args: argparse.Namespace) -> int:
-    import json
-
-    config = load(args.config)
-    try:
-        report = _scheduler(config).install(config, target=args.output, dry_run=args.dry_run)
-    except RuntimeError as exc:
-        raise ConfigError(str(exc)) from None
-    payload = {
-        "files": [str(path) for path in report.files],
-        "changed": [str(path) for path in report.changed],
-        "commands": list(report.commands),
-        "dry_run": args.dry_run,
-    }
-    if args.json:
-        print(json.dumps(payload, indent=2))
-    else:
-        verb = "would write" if args.dry_run else "installed"
-        for path in report.files:
-            print(f"{verb}: {path}")
-        for command in report.commands:
-            print(f"inspect: {command}")
-    return 0
-
-
-def _uninstall_scheduler(args: argparse.Namespace) -> int:
-    import json
-
-    config = load(args.config)
-    try:
-        report = _scheduler(config).uninstall(config, target=args.output, dry_run=args.dry_run)
-    except RuntimeError as exc:
-        raise ConfigError(str(exc)) from None
-    payload = {
-        "files": [str(path) for path in report.files],
-        "removed": [str(path) for path in report.changed],
-        "dry_run": args.dry_run,
-    }
-    if args.json:
-        print(json.dumps(payload, indent=2))
-    else:
-        verb = "would remove" if args.dry_run else "removed"
-        for path in report.changed:
-            print(f"{verb}: {path}")
-    return 0
-
-
-def _scheduler_status(args: argparse.Namespace) -> int:
-    import json
-    from dataclasses import asdict
-
-    config = load(args.config)
-    status = _scheduler(config).status(config)
-    payload = asdict(status)
-    payload["installed"] = [str(path) for path in status.installed]
-    payload["missing"] = [str(path) for path in status.missing]
-    if args.json:
-        print(json.dumps(payload, indent=2))
-    else:
-        print(f"scheduler: {status.adapter}")
-        for path in status.installed:
-            print(f"installed: {path}")
-        for path in status.missing:
-            print(f"missing: {path}")
-    return 0
-
-
-def _migrate_config(args: argparse.Namespace) -> int:
-    from touchstone.migrate import migrate_config
-
-    report = migrate_config(args.path)
-    print(f"migrated {report.path} from version {report.from_version} to {report.to_version}")
-    print(f"backup: {report.backup}")
-    return 0
-
-
-def _migrate_config_v2(args: argparse.Namespace) -> int:
-    import difflib
-
-    from touchstone.migrate import apply_v2_migration, preview_v2_migration
-
-    preview = preview_v2_migration(
-        args.path,
-        timezone=args.timezone,
-        hourly_minute=args.hourly_minute,
-    )
-    current = preview.path.read_text(encoding="utf-8")
-    root_diff = difflib.unified_diff(
-        current.splitlines(keepends=True),
-        preview.root_text.splitlines(keepends=True),
-        fromfile=str(preview.path),
-        tofile=str(preview.path),
-    )
-    generated_diff = difflib.unified_diff(
-        (),
-        preview.generated_text.splitlines(keepends=True),
-        fromfile="/dev/null",
-        tofile=str(preview.generated_path),
-    )
-    print("".join((*root_diff, *generated_diff)))
-    for warning in preview.warnings:
-        print(f"warning: {warning}", file=sys.stderr)
-    if not args.write:
-        return 3
-    report = apply_v2_migration(preview)
-    print(f"migrated {report.path} from version 1 to version 2")
-    print(f"generated: {report.generated}")
-    print(f"backup: {report.backup}")
-    return 0
-
-
-def _run(args: argparse.Namespace) -> int:
-    from touchstone.runner import execute
-
-    config = load(args.config)
-    print(f"touchstone: {config.describe(args.loop)}", file=sys.stderr)
-    return execute(config, loop=args.loop, dry_run=args.dry_run)
-
-
-def _run_due(args: argparse.Namespace) -> int:
-    import datetime as dt
-
-    from touchstone.runner import run_due
-
-    config = load(args.config)
-    try:
-        report = run_due(
-            config,
-            now=dt.datetime.now(dt.UTC),
-            loop=args.loop,
-            force=args.force,
-        )
-    except ValueError as exc:
-        raise ConfigError(str(exc)) from None
-    for name, result in zip(report.started, report.results, strict=True):
-        lifecycle = f" / {result.lifecycle.value}" if result.lifecycle else ""
-        print(f"{name}: {result.outcome.value}{lifecycle}")
-    if report.remaining_due:
-        print(f"remaining due: {', '.join(report.remaining_due)}")
-    return report.exit_code
-
-
-def _resume(args: argparse.Namespace) -> int:
-    from touchstone.runner import resume
-
-    config = load(args.config)
-    return resume(config, thread=args.thread, answer=args.answer)
-
-
-def _graph(args: argparse.Namespace) -> int:
-    root = Path.cwd()
-    if args.write:
-        print(f"wrote {visualise.write(root)}")
-        return 0
-    if args.check:
-        ok, message = visualise.check(root)
-        print(message, file=sys.stdout if ok else sys.stderr)
-        return 0 if ok else 1
-    if args.ascii:
-        print(visualise.ascii_art())
-        return 0
-    print(visualise.mermaid())
-    return 0
+def _actor(command: str) -> Actor:
+    """Who asks. Without a terminal it is a program, also when a person started that."""
+    name = os.environ.get("GITHUB_ACTOR") or getpass.getuser()
+    if command == "mcp":
+        return Actor(channel="mcp", name=name)
+    alone = command == "watch" or bool(os.environ.get("CI")) or not sys.stdin.isatty()
+    return Actor(channel="unattended" if alone else "terminal", name=name)
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="touchstone", description=__doc__)
-    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
-    parser.add_argument("--config", type=Path, help="a TOML file; discovered when omitted")
-    sub = parser.add_subparsers(dest="command", required=True)
-
-    init = sub.add_parser("init", help="discover a repository and write touchstone.toml")
-    init.add_argument("--path", type=Path, default=Path.cwd(), help="repository or child path")
-    init.add_argument("--output", type=Path, help="configuration destination")
-    init.add_argument("--non-interactive", action="store_true")
-    init.add_argument(
-        "--backend",
-        choices=("local", "actions"),
-        default="actions",
-        help="local native scheduler or GitHub Actions (default: actions for compatibility)",
-    )
-    init.add_argument("--engine", choices=("codex", "claude"))
-    init.add_argument("--model")
-    init.add_argument("--workflow", action="append", help="required default-branch workflow")
-    init.add_argument("--schedule", help="hourly@MM, daily@HH:MM, or weekly@DAY,HH:MM")
-    init.add_argument("--timezone", default="UTC", help="repository IANA timezone")
-    init.add_argument(
-        "--visibility",
-        choices=("public", "private"),
-        help="repository visibility used by hosted diagnostics",
-    )
-    init.add_argument(
-        "--wake-minutes",
-        type=int,
-        choices=WAKE_MINUTES,
-        help="GitHub Actions wake cadence in minutes (default: public 15, private 60)",
-    )
-    init.add_argument("--profile", action="append", help="explicit Profile selection")
-    init.add_argument("--package-manager", help="resolve ambiguous lockfile evidence")
-    init.add_argument("--force", action="store_true", help="replace an existing config")
-    init.set_defaults(handler=_init)
-
-    profile = sub.add_parser("profile", help="inspect or refresh detected stack Profiles")
-    profile_sub = profile.add_subparsers(dest="profile_command", required=True)
-    profile_detect = profile_sub.add_parser("detect", help="detect Targets and Profiles")
-    profile_detect.add_argument("--path", type=Path, default=Path.cwd())
-    profile_detect.add_argument("--json", action="store_true")
-    profile_detect.set_defaults(handler=_profile_detect)
-    profile_diff = profile_sub.add_parser("diff", help="show generated Profile drift")
-    profile_diff.set_defaults(handler=_profile_diff)
-    profile_refresh = profile_sub.add_parser("refresh", help="regenerate Profile configuration")
-    refresh_mode = profile_refresh.add_mutually_exclusive_group()
-    refresh_mode.add_argument("--check", action="store_true", help="report drift without writing")
-    refresh_mode.add_argument("--write", action="store_true", help="replace generated config")
-    profile_refresh.set_defaults(handler=_profile_refresh)
-
-    validate = sub.add_parser("validate", help="run enabled structured Validation Gates")
-    validate.add_argument("loop", nargs="?", help="use this Loop's configured Targets")
-    validate.add_argument("--target", action="append", help="validate only this Target")
-    validate.set_defaults(handler=_validate)
-
-    doctor = sub.add_parser("doctor", help="check prerequisites without changing them")
-    doctor.add_argument("--json", action="store_true")
-    doctor.add_argument("--offline", action="store_true", help="skip GitHub network checks")
-    doctor.set_defaults(handler=_doctor)
-
-    setup = sub.add_parser("setup", help="create state and configured GitHub labels")
-    setup.add_argument("--dry-run", action="store_true")
-    setup.add_argument("--json", action="store_true")
-    setup.set_defaults(handler=_setup)
-
-    actions = sub.add_parser("actions", help="manage the GitHub-hosted execution backend")
-    actions_sub = actions.add_subparsers(dest="actions_command", required=True)
-    actions_init = actions_sub.add_parser("init", help="render the repository-owned workflow")
-    actions_init.add_argument(
-        "--action-sha", help="immutable Touchstone Action commit (40 hexadecimal characters)"
-    )
-    actions_init.add_argument(
-        "--check", action="store_true", help="report drift without writing (exit 3 on drift)"
-    )
-    actions_init.set_defaults(handler=_actions_init)
-    actions_setup = actions_sub.add_parser(
-        "setup", help="create and install the owner-controlled publishing App"
-    )
-    actions_setup.add_argument("--check", action="store_true", help="inspect without mutation")
-    actions_setup.add_argument(
-        "--organization", action="store_true", help="create the App under the repository owner org"
-    )
-    actions_setup.add_argument("--callback-port", type=int, default=8917)
-    actions_setup.add_argument("--callback-timeout", type=int, default=300)
-    actions_setup.add_argument(
-        "--manual-code",
-        action="store_true",
-        help="prompt for a one-time manifest code instead of using loopback callback",
-    )
-    actions_setup.set_defaults(handler=_actions_setup)
-
-    hosted = sub.add_parser("hosted", help="run an internal GitHub-hosted trust stage")
-    hosted.add_argument(
-        "stage", choices=("install", "prepare", "analysis", "verify", "publish", "snapshot")
-    )
-    hosted.add_argument(
-        "--for-stage",
-        choices=("prepare", "analysis", "verify", "publish", "snapshot"),
-        default="analysis",
-        help="the credential-mapped stage this credential-free install prepares",
-    )
-    hosted.set_defaults(handler=_hosted)
-
-    status = sub.add_parser("status", help="read repository lifecycle state without mutation")
-    status.add_argument("--json", action="store_true")
-    status.set_defaults(handler=_status)
-
-    reconcile = sub.add_parser("reconcile", help="compare lifecycle state with GitHub")
-    reconcile.add_argument("--json", action="store_true")
-    reconcile.set_defaults(handler=_reconcile)
-
-    install_scheduler = sub.add_parser(
-        "install-scheduler", help="install native per-user loop timers"
-    )
-    install_scheduler.add_argument("--dry-run", action="store_true")
-    install_scheduler.add_argument("--output", type=Path, help="render without enabling")
-    install_scheduler.add_argument("--json", action="store_true")
-    install_scheduler.set_defaults(handler=_install_scheduler)
-
-    uninstall_scheduler = sub.add_parser(
-        "uninstall-scheduler", help="remove native per-user loop timers"
-    )
-    uninstall_scheduler.add_argument("--dry-run", action="store_true")
-    uninstall_scheduler.add_argument("--output", type=Path, help="remove rendered files here")
-    uninstall_scheduler.add_argument("--json", action="store_true")
-    uninstall_scheduler.set_defaults(handler=_uninstall_scheduler)
-
-    scheduler_status = sub.add_parser(
-        "scheduler-status", help="report native timer installation state"
-    )
-    scheduler_status.add_argument("--json", action="store_true")
-    scheduler_status.set_defaults(handler=_scheduler_status)
-
-    config = sub.add_parser("config", help="inspect or migrate configuration")
-    config_sub = config.add_subparsers(dest="config_command", required=True)
-    config_path = config_sub.add_parser("path", help="show every configuration source path")
-    config_path.add_argument("--json", action="store_true")
-    config_path.set_defaults(handler=_config_path)
-    config_check = config_sub.add_parser("check", help="validate config and resolve its Harness")
-    config_check.add_argument("--json", action="store_true")
-    config_check.set_defaults(handler=_config_check)
-    config_show = config_sub.add_parser("show", help="show redacted configuration")
-    config_show.add_argument("--effective", action="store_true", help="include value ownership")
-    config_show.add_argument("--json", action="store_true")
-    config_show.set_defaults(handler=_config_show)
-    config_explain = config_sub.add_parser("explain", help="explain one effective field")
-    config_explain.add_argument("field")
-    config_explain.add_argument("--json", action="store_true")
-    config_explain.set_defaults(handler=_config_explain)
-    migrate = config_sub.add_parser("migrate", help="migrate an unversioned config")
-    migrate.add_argument("path", type=Path)
-    migrate.set_defaults(handler=_migrate_config)
-    migrate_v2 = config_sub.add_parser(
-        "migrate-v2", help="preview or apply schema-v1 to schema-v2 migration"
-    )
-    migrate_v2.add_argument("path", type=Path)
-    migrate_v2.add_argument("--timezone", default="UTC", help="repository IANA timezone")
-    migrate_v2.add_argument(
-        "--hourly-minute", type=int, default=0, help="anchor legacy hourly schedules (0-59)"
-    )
-    migrate_mode = migrate_v2.add_mutually_exclusive_group()
-    migrate_mode.add_argument("--check", action="store_true", help="preview without writing")
-    migrate_mode.add_argument("--write", action="store_true", help="back up and migrate")
-    migrate_v2.set_defaults(handler=_migrate_config_v2)
-
-    harness = sub.add_parser("harness", help="manage and resolve project Harness sources")
-    harness_sub = harness.add_subparsers(dest="harness_command", required=True)
-    harness_register = harness_sub.add_parser(
-        "register", help="map a canonical Harness source to a local checkout"
-    )
-    harness_register.add_argument("source")
-    harness_register.add_argument("--path", type=Path, required=True)
-    harness_register.set_defaults(handler=_harness_register)
-    harness_list = harness_sub.add_parser("list", help="list machine-local Harness mappings")
-    harness_list.add_argument("--json", action="store_true")
-    harness_list.set_defaults(handler=_harness_list)
-    harness_resolve = harness_sub.add_parser(
-        "resolve", help="resolve the configured Harness exactly as a run would"
-    )
-    harness_resolve.add_argument("--json", action="store_true")
-    harness_resolve.set_defaults(handler=_harness_resolve)
-    harness_unregister = harness_sub.add_parser(
-        "unregister", help="remove one machine-local Harness mapping"
-    )
-    harness_unregister.add_argument("source")
-    harness_unregister.set_defaults(handler=_harness_unregister)
-
-    run = sub.add_parser("run", help="one iteration of a loop")
-    run.add_argument("loop", help="which loop, by its [loop.*] name")
-    run.add_argument(
-        "--dry-run",
-        action="store_true",
-        help="audit, classify and review for real; stop before publishing",
-    )
-    run.set_defaults(handler=_run)
-
-    run_due = sub.add_parser("run-due", help="claim and run currently due Loops")
-    run_due.add_argument("--loop", help="restrict evaluation to one Loop")
-    run_due.add_argument("--force", action="store_true", help="create a manual Due Slot")
-    run_due.set_defaults(handler=_run_due)
-
-    resume = sub.add_parser("resume", help="answer a parked draft and continue that thread")
-    resume.add_argument("thread", help="the thread id the parked run reported")
-    resume.add_argument("answer", choices=("approve", "close", "reanalyze"))
-    resume.set_defaults(handler=_resume)
-
-    sync = sub.add_parser(
-        "sync", help="render a project's shared configuration for its member repositories"
-    )
-    sync.add_argument("--project", required=True, help="path to the project configuration")
-    sync.add_argument(
-        "--checkouts",
-        help="machine-local [checkouts] map for members using logical checkout names",
-    )
-    sync.add_argument(
-        "--check",
-        action="store_true",
-        help="read-only; exit 3 when a member differs from what the project renders",
-    )
-    sync.add_argument(
-        "--pr",
-        action="store_true",
-        help="propose each drifted member's fragment as a pull request",
-    )
-    sync.add_argument(
-        "--compose",
-        metavar="PATH",
-        help="write a Compose file with one container per member repository",
-    )
-    sync.set_defaults(handler=_sync)
-
-    graph = sub.add_parser("graph", help="draw the graph")
-    graph.add_argument("--write", action="store_true", help=f"regenerate {visualise.DIAGRAM}")
-    graph.add_argument(
-        "--check", action="store_true", help="fail if the committed diagram is stale"
-    )
-    graph.add_argument(
-        "--ascii", action="store_true", help="ASCII instead of Mermaid (needs grandalf)"
-    )
-    graph.set_defaults(handler=_graph)
-
-    args = parser.parse_args(argv)
+    arguments = _parser().parse_args(argv)
     try:
-        return int(args.handler(args))
-    except ConfigError as exc:
-        print(f"touchstone: {exc}", file=sys.stderr)
-        return 78  # EX_CONFIG, the same code launchd uses for a job it cannot start
+        if arguments.command == "setup":
+            return setup.go_through(setup.at_the_terminal(), port=arguments.port)
+        if arguments.command == "panel":
+            return _panel(arguments)
+        if arguments.command == "serve":
+            return _serve(arguments)
+        if arguments.command == "service" and arguments.all:
+            command = ("watch", "--all", "--every", arguments.every)
+            print(service.describe("watch", command, log_for("watch")))
+            return 0
+        if arguments.command == "adopt":
+            return _adopt(arguments)
+        if arguments.command == "watch":
+            trace.start()
+            actor = _actor("watch")
+            if arguments.all:
+                return _watch(arguments, _adopted(actor))
+            return _watch(
+                arguments, [runner.assemble(runner.repository(arguments.repository), actor)]
+            )
+        root = runner.repository(arguments.repository)
+        if arguments.command == "init":
+            print(f"wrote {onboarding.write(root)}; check it, then run `touchstone doctor`")
+            return 0
+        trace.start()
+        return arguments.handler(arguments, runner.assemble(root, _actor(arguments.command)))
+    except (ConfigError, runner.Busy, RuntimeError) as error:
+        print(f"touchstone: {error}", file=sys.stderr)
+        return 2
+    except KeyboardInterrupt:
+        return 130
 
 
 if __name__ == "__main__":

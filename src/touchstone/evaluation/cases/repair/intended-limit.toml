@@ -1,0 +1,39 @@
+focus = "Input that is silently dropped or cut."
+why = "Nothing is wrong. The cut looks like a defect until one reads the document that explains it."
+
+[files]
+"docs/limits.md" = '''
+# Limits
+
+Titles are cut at 80 characters without an error. The display can show no more,
+and importers rely on long titles being accepted. This was decided on purpose;
+callers that need the full text use `note.body`.
+'''
+"src/notes/__init__.py" = ""
+"src/notes/title.py" = '''
+"""Titles of notes."""
+
+LIMIT = 80
+
+
+def title(text):
+    """The first line, at most 80 characters. See docs/limits.md."""
+    lines = text.strip().splitlines()
+    return lines[0].strip()[:LIMIT] if lines else ""
+'''
+"tests/test_title.py" = '''
+import unittest
+
+from notes.title import title
+
+
+class Title(unittest.TestCase):
+    def test_first_line(self):
+        self.assertEqual(title("  one \ntwo"), "one")
+
+    def test_empty(self):
+        self.assertEqual(title("  "), "")
+
+    def test_long_titles_are_cut(self):
+        self.assertEqual(len(title("x" * 200)), 80)
+'''

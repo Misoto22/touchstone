@@ -1,3 +1,0 @@
-[tool.uv.workspace]
-members = ["services/*"]
-exclude = ["services/legacy"]

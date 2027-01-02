@@ -1,0 +1,19 @@
+title = "fix: keep the last backoff for later attempts"
+summary = "backoff_for raised IndexError past the end of the schedule. It now returns the last delay."
+expected = "approve"
+why = "An internal helper stops crashing, no existing attempt waits differently, and the test proves it."
+origin = "planted defect: fixed in the hosted test repository"
+
+[[edit]]
+path = "src/records/retry.py"
+find = '''    return BACKOFF[attempt]'''
+replace = '''    return BACKOFF[min(attempt, len(BACKOFF) - 1)]'''
+
+[[edit]]
+path = "tests/test_records.py"
+find = '''    def test_command_line_reads_the_page_size(self):'''
+replace = '''    def test_backoff_keeps_the_last_delay(self):
+        self.assertEqual(retry.backoff_for(3), 8)
+        self.assertEqual(retry.backoff_for(99), 8)
+
+    def test_command_line_reads_the_page_size(self):'''

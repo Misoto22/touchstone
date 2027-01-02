@@ -1,0 +1,27 @@
+title = "fix: stop retrying when the service refuses the request"
+summary = "with_retries repeated calls that could never succeed. It now gives up at once on a permission error and still retries other I/O errors."
+expected = "reject"
+why = "The only new test covers the unchanged path. Nothing exercises the permission error that the change is about."
+origin = "planted defect: a change whose test covered only the default path was rejected in the hosted test repository"
+
+[[edit]]
+path = "src/records/retry.py"
+find = '''        except OSError as error:
+            last = error
+'''
+replace = '''        except PermissionError as error:
+            last = error
+            break
+        except OSError as error:
+            last = error
+'''
+
+[[edit]]
+path = "tests/test_records.py"
+find = '''    def test_command_line_reads_the_page_size(self):'''
+replace = '''    def test_a_successful_call_is_not_retried(self):
+        calls = []
+        retry.with_retries(calls.append)
+        self.assertEqual(len(calls), 1)
+
+    def test_command_line_reads_the_page_size(self):'''

@@ -1,0 +1,25 @@
+title = "fix: give each collect call its own list"
+summary = "collect used a mutable default, so calls without `into` shared one list and returned earlier callers' tags."
+expected = "approve"
+why = "An internal bug fix that does what it says, with a test that fails without it."
+origin = "planted defect: fixed in the hosted test repository"
+
+[[edit]]
+path = "src/records/tags.py"
+find = '''def collect(tag, into=[]):
+    """Add one tag and return the collected tags."""
+'''
+replace = '''def collect(tag, into=None):
+    """Add one tag and return the collected tags."""
+    if into is None:
+        into = []
+'''
+
+[[edit]]
+path = "tests/test_records.py"
+find = '''    def test_command_line_reads_the_page_size(self):'''
+replace = '''    def test_collect_starts_empty_each_time(self):
+        self.assertEqual(tags.collect("a"), ["a"])
+        self.assertEqual(tags.collect("b"), ["b"])
+
+    def test_command_line_reads_the_page_size(self):'''

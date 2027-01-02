@@ -14,30 +14,25 @@ concurrency:
 
 jobs:
   test:
-    name: Python ${{ matrix.python-version }}
+    name: Python 3.15
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.12", "3.13"]
+    env:
+      TOUCHSTONE_TEST_IMAGE: python:3.15-slim
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Set up Python
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
-        with:
-          python-version: ${{ matrix.python-version }}
-          cache: pip
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Install project
-        run: python -m pip install --disable-pip-version-check -e ".[dev]"
+        run: uv sync --locked --extra dev --extra otlp
+      - name: Fetch the sandbox image
+        run: docker pull "$TOUCHSTONE_TEST_IMAGE"
       - name: Test
-        run: python -m pytest -q
+        run: uv run pytest -q -n auto
       - name: Lint
-        run: python -m ruff check .
+        run: uv run ruff check .
       - name: Check formatting
-        run: python -m ruff format --check src tests
-      - name: Check graph documentation
-        run: touchstone graph --check
+        run: uv run ruff format --check src tests
 
   package:
     name: Distribution
@@ -45,42 +40,123 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Set up Python
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
-        with:
-          python-version: "3.12"
-          cache: pip
-      - name: Install build tools
-        run: python -m pip install --disable-pip-version-check -e ".[dev]"
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Install project
+        run: uv sync --locked --extra dev --extra otlp
       - name: Build distributions
-        run: python -m build
+        run: uv build
       - name: Check metadata
-        run: python -m twine check dist/*
-      - name: Smoke-test wheel
-        run: >-
-          python -m pytest
-          tests/test_distribution.py
-          tests/test_stack_actions_acceptance.py
-          -q
+        run: uv run twine check dist/*
+      - name: Smoke-test the wheel
+        # Outside the checkout, so that only what was packaged is there.
+        working-directory: ${{ runner.temp }}
+        run: |
+          uv venv wheel
+          uv pip install --python wheel "$GITHUB_WORKSPACE"/dist/*.whl
+          wheel/bin/touchstone --help
+          wheel/bin/python -c "from touchstone import briefs; from touchstone.evaluation.cases import repair_cases, review_cases; assert briefs.text('author') and review_cases() and repair_cases()"
 
-  agent-runtime:
-    name: Locked Agent runtimes
+  core:
+    name: Shared core
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: core
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Set up Node
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.3.0
+      # The version stands in core/rust-toolchain.toml, and rustup fetches it when cargo is first called.
+      - name: Check formatting
+        run: cargo fmt --check
+      - name: Lint
+        run: cargo clippy --locked --all-targets --all-features -- -D warnings
+      - name: Test
+        run: cargo test --locked
+
+  front:
+    name: Front of the service
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: front
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The version stands in front/rust-toolchain.toml.
+      - name: Check formatting
+        run: cargo fmt --check
+      - name: Lint
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Test
+        run: cargo test --locked
+
+  changes:
+    name: Changed parts
+    runs-on: ubuntu-latest
+    outputs:
+      ios: ${{ steps.look.outputs.ios }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: "24"
-      - name: Smoke-test locked Codex CLI
-        working-directory: agent-runtime/codex
+          fetch-depth: 0
+      - name: Look for changes to the app and its core
+        id: look
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          npm ci --ignore-scripts --include=optional --no-audit --no-fund
-          node_modules/.bin/codex --version
-      - name: Smoke-test locked Claude Code CLI
-        working-directory: agent-runtime/claude
+          # Without a commit to compare with, as on a new branch, everything counts as changed.
+          if git cat-file -e "$BASE^{commit}" 2>/dev/null && git diff --quiet "$BASE" HEAD -- apps/ios core .github/workflows/ci.yml; then
+            echo "ios=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ios=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  ios:
+    name: iOS app
+    needs: changes
+    # A macOS runner costs many times a Linux one, so only for a change to the app.
+    if: needs.changes.outputs.ios == 'true'
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build the core
+        run: core/scripts/build-xcframework.sh sim
+      - name: Make the project
+        working-directory: apps/ios
         run: |
-          npm ci --ignore-scripts --include=optional --no-audit --no-fund
-          node node_modules/@anthropic-ai/claude-code/install.cjs
-          node_modules/.bin/claude --version
+          brew install xcodegen
+          xcodegen generate
+      - name: Test
+        working-directory: apps/ios
+        run: |
+          # The tests of the pages take twelve minutes on three simulators of a fast Mac at once, and run there before a pull request.
+          # The plug-in of SwiftTerm writes down which version it is. It is pinned, and was read.
+          xcodebuild test -skipPackagePluginValidation -project Touchstone.xcodeproj -scheme Touchstone \
+            -only-testing:TouchstoneTests \
+            -destination 'platform=iOS Simulator,name=iPhone 17' CODE_SIGNING_ALLOWED=NO
+
+  mac:
+    name: Mac app
+    needs: changes
+    if: needs.changes.outputs.ios == 'true'
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build the core
+        run: core/scripts/build-xcframework.sh mac
+      - name: Make the project
+        working-directory: apps/ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Test
+        working-directory: apps/ios
+        run: |
+          xcodebuild test -skipPackagePluginValidation -project Touchstone.xcodeproj -scheme TouchstoneMac \
+            -destination 'platform=macOS,arch=arm64' CODE_SIGN_IDENTITY=-

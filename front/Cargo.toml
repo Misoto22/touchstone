@@ -1,0 +1,20 @@
+# The process that holds the port of the service: it is there at once, and stays while Python starts behind it.
+[package]
+name = "touchstone-front"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[dependencies]
+http-body-util = "0.1.5"
+hyper = { version = "1.13.1", features = ["client", "http1", "server"] }
+hyper-util = { version = "0.1.23", features = ["tokio"] }
+libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["fs", "io-util", "net", "process", "rt", "signal", "sync", "time"] }
+
+[profile.release]
+lto = "fat"
+codegen-units = 1

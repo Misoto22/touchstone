@@ -1,190 +1,152 @@
-"""The four steps, and what happens between them.
+"""The order of the steps. The only place that knows it.
 
-Deliberately not the whole loop. The gates, the lock and the worktree are
-filesystem semantics and early exits; wrapping them in nodes would produce a
-harder-to-debug equivalent of an `if`. What belongs in a graph is the part with
-branches worth drawing:
+    observe -> scout -> repair -> reproduce -> verify -> review -> publish -> await -> decide
+                        ^  |          |           |         |
+                        |  +-- next   +-----------+---------+
+                        |      suspect   evidence of what is wrong
+                        +---------------------------------------
 
-    audit ─┬─ nothing found ──────────────────────────────── done
-           └─ found ── classify ─┬─ low ── review ─┬─ approve ── publish(merge)
-                                 │                 └─ reject ─── publish(park)
-                                 └─ medium/high ─────────────── publish(park)
+A run that follows up on an open pull request enters at `revisit` instead of
+`observe`, and ends with `update` and `respond` instead of `publish`.
 
-And one property no bash version could have: `publish(park)` is an interrupt,
-not an exit. The state is checkpointed to SQLite and the graph stops. When a
-person answers on the pull request, the same thread resumes at that node
-instead of starting a fresh twenty-minute audit — which is what R-HAR-5's
-"waits for a person" should always have meant.
+LangGraph stores the state after every step. A run that was cut short goes on
+where it was, and one that waits for a person can wait for weeks.
 """
 
-from __future__ import annotations
+import time
+from collections.abc import Callable
+from typing import Any
 
-from typing import Annotated, Any, Literal, TypedDict
-
-from langgraph.graph import END, StateGraph
+from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 
-from touchstone.nodes import audit, classify, publish, review
+from touchstone import trace
+from touchstone.journal import Step
+from touchstone.steps.follow_up import respond, revisit, update
+from touchstone.steps.observe import observe
+from touchstone.steps.publish import decide, publish
+from touchstone.steps.repair import repair
+from touchstone.steps.reproduce import reproduce
+from touchstone.steps.review import review
+from touchstone.steps.scout import scout
+from touchstone.steps.tools import Paused, State, Tools, spent
+from touchstone.steps.verify import verify
+
+Work = Callable[[Tools, State], tuple[State, Step]]
+WAITING = "await_person"
+#: The steps of a run in which everything goes well, for showing how far one is.
+NEW = ("observe", "scout", "repair", "reproduce", "verify", "review", "publish")
+#: With a task there is nothing to search for.
+TASK = tuple(name for name in NEW if name != "scout")
+FOLLOW_UP = ("revisit", "repair", "reproduce", "verify", "review", "update", "respond")
 
 
-class LoopState(TypedDict, total=False):
-    """What travels between the four steps.
+def build(tools: Tools, checkpoints: BaseCheckpointSaver | None = None) -> Any:
+    graph = StateGraph(State)
+    steps: dict[str, Work] = {
+        "observe": observe,
+        "scout": scout,
+        "repair": repair,
+        "reproduce": reproduce,
+        "verify": verify,
+        "review": review,
+        "publish": publish,
+        "decide": decide,
+        "revisit": revisit,
+        "update": update,
+        "respond": respond,
+    }
+    for name, work in steps.items():
+        graph.add_node(name, recorded(tools, name, work))
+    graph.add_node(WAITING, _await_person)
 
-    Flat and JSON-shaped because it is checkpointed: anything that cannot be
-    serialised cannot survive an interrupt, and an interrupt that loses state
-    is a rerun wearing a different name.
-    """
-
-    loop: str
-    worktree: str
-    branch: str
-    #: A rehearsal runs the audit, the classification and the review for real
-    #: and stops before anything reaches the forge. It has to travel in the
-    #: state rather than being closed over, because the nodes that publish are
-    #: the ones that must not — and passing it only to the gates meant a dry
-    #: run opened a real pull request while reporting `clean`.
-    dry_run: bool
-
-    finding: dict[str, Any]
-    risk: Literal["low", "medium", "high"]
-    escalation: str
-    #: The files classify measured in the worktree, which publish writes onto
-    #: the ledger row so a later audit knows what an open candidate holds. The
-    #: graph keeps only the keys declared here: left undeclared, classify's
-    #: return value is dropped before publish ever reads it.
-    changed_paths: list[str]
-
-    verdict: Literal["approve", "reject", "skipped"]
-    verdict_reason: str
-    #: What a person answered at `await_person`, once they have.
-    decision: Literal["approve", "close", "reanalyze"]
-
-    outcome: Literal[
-        "clean",
-        "awaiting_checks",
-        "awaiting_human",
-        "blocked",
-        "failed",
-        "rehearsed",
-        "inconclusive",
-    ]
-    pr: int | None
-    finding_id: str
-    reviewed_head_sha: str
-    partial: bool
-    cost: Annotated[list[float | None], lambda a, b: a + b]
-    notes: Annotated[list[str], lambda a, b: a + b]
+    over = ["respond", END]
+    entrances = ["observe", "publish", "revisit", "update", "respond"]
+    graph.add_conditional_edges(START, _entrance, entrances)
+    graph.add_conditional_edges("revisit", _unless_over("repair"), ["repair", *over])
+    graph.add_conditional_edges("observe", _after_observe, ["scout", "repair", END])
+    graph.add_conditional_edges("scout", _unless_over("repair"), ["repair", END])
+    graph.add_conditional_edges("repair", _after_repair, ["repair", "reproduce", *over])
+    graph.add_conditional_edges("reproduce", _or_mend("verify"), ["repair", "verify", *over])
+    graph.add_conditional_edges("verify", _or_mend("review"), ["repair", "review", *over])
+    graph.add_conditional_edges("review", _after_review, ["repair", "publish", "update", *over])
+    graph.add_conditional_edges("publish", _unless_waiting, [WAITING, END])
+    graph.add_edge("update", "respond")
+    graph.add_conditional_edges("respond", _unless_waiting, [WAITING, END])
+    graph.add_edge(WAITING, "decide")
+    graph.add_edge("decide", END)
+    return graph.compile(checkpointer=checkpoints)
 
 
-def _after_audit(state: LoopState) -> str:
-    return "classify" if state.get("finding", {}).get("status") == "proposed" else END
+def recorded(tools: Tools, name: str, work: Work) -> Callable[[State], State]:
+    """A step that writes down what it did and what it took."""
+
+    def node(state: State) -> State:
+        started = time.monotonic()
+        tools.journal.begin(state["run"], name)
+        with trace.span(name, run=state["run"], loop=state["loop"]) as current:
+            pause = None
+            try:
+                update, step = work(tools, state)
+            except Paused as caught:
+                pause = caught
+                step = spent(name, pause.session, "paused", str(pause))
+            trace.describe(current, step)
+        tools.journal.step(state["run"], step, time.monotonic() - started)
+        if pause is not None:
+            raise pause
+        return update
+
+    return node
 
 
-def _after_classify(state: LoopState) -> str:
-    """Only `low` is worth a review.
-
-    Anything higher goes to a person whatever a reviewer would have said, and
-    spending a second session to be told so costs a seventh of an audit for an
-    answer that changes nothing.
-    """
-    return "review" if state.get("risk") == "low" else "park"
-
-
-def _after_review(state: LoopState) -> str:
-    if state.get("outcome") == "inconclusive":
-        return END
-    return "merge" if state.get("verdict") == "approve" else "park"
+def _entrance(state: State) -> str:
+    """A change that a run elsewhere prepared only has to be published."""
+    if state.get("pull"):
+        if state.get("outcome"):
+            return "respond"
+        return "update" if state.get("proof") else "revisit"
+    return "publish" if state.get("candidate") else "observe"
 
 
-def _merge(state: LoopState) -> LoopState:
-    if state.get("dry_run"):
-        return publish.rehearse(state, would="merge")
-    return publish.merge(state)
+def _await_person(state: State) -> State:
+    # Apart from `decide`, so that a decision GitHub did not take is kept and
+    # can be carried out later.
+    return {"decision": interrupt(state["detail"])}
 
 
-def park(state: LoopState) -> LoopState:
-    """Open the draft. Nothing else — the waiting is the next node's job.
-
-    Separate from the interrupt on purpose, and this is not stylistic. A node
-    that interrupts re-executes from its first line when the thread resumes, so
-    publishing and waiting in one node opens a second pull request every time a
-    person answers. Splitting them puts a checkpoint between the side effect
-    and the wait, which is what makes the side effect happen once.
-    """
-    if state.get("dry_run"):
-        return publish.rehearse(state, would="park")
-    return publish.park(state)
+def _unless_over(following: str) -> Callable[[State], str]:
+    return lambda state: _over(state) if state.get("outcome") else following
 
 
-def await_person(state: LoopState) -> LoopState:
-    """Stop, and let a person decide.
-
-    The interrupt is the point of the whole rewrite. A shell loop parked a
-    draft and exited, so an answer reached nothing: the next hour started over
-    and paid for another audit to reach the same conclusion. Here the thread is
-    checkpointed and resuming continues from this line.
-    """
-    if state.get("dry_run") or state.get("pr") is None:
-        return {}
-
-    decision = interrupt(
-        {
-            "pr": state["pr"],
-            "risk": state.get("risk"),
-            "verdict": state.get("verdict", "skipped"),
-            "reason": state.get("verdict_reason", ""),
-            "question": "Approve, close, or reanalyze this exact reviewed candidate?",
-        }
-    )
-    return {"decision": decision if decision in {"approve", "close", "reanalyze"} else "close"}
+def _after_observe(state: State) -> str:
+    return _unless_over("repair" if state.get("task") else "scout")(state)
 
 
-def _after_person(state: LoopState) -> str:
-    if state.get("decision") == "approve":
-        return "arm_merge"
-    if state.get("decision") == "close":
-        return "record_closed"
-    if state.get("decision") == "reanalyze":
-        return "record_reanalysis"
-    return END
+def _over(state: State) -> str:
+    """Somebody waits for an answer on a pull request, also when nothing came of it."""
+    return "respond" if state.get("pull") else END
 
 
-def build():  # type: ignore[no-untyped-def]
-    """The compiled graph. Give it a checkpointer to make `park` resumable."""
-    graph = StateGraph(LoopState)
+def _or_mend(following: str) -> Callable[[State], str]:
+    def route(state: State) -> str:
+        if state.get("outcome"):
+            return _over(state)
+        return "repair" if state.get("feedback") else following
 
-    graph.add_node("audit", audit.run)
-    graph.add_node("classify", classify.run)
-    graph.add_node("review", review.run)
-    graph.add_node("merge", _merge)
-    graph.add_node("park", park)
-    graph.add_node("await_person", await_person)
-    graph.add_node("arm_merge", publish.arm_merge)
-    graph.add_node("record_closed", publish.record_closed)
-    graph.add_node("record_reanalysis", publish.record_reanalysis)
-
-    graph.set_entry_point("audit")
-    graph.add_conditional_edges("audit", _after_audit, {"classify": "classify", END: END})
-    graph.add_conditional_edges("classify", _after_classify, {"review": "review", "park": "park"})
-    graph.add_conditional_edges(
-        "review", _after_review, {"merge": "merge", "park": "park", END: END}
-    )
-    graph.add_edge("merge", END)
-    graph.add_edge("park", "await_person")
-    graph.add_conditional_edges(
-        "await_person",
-        _after_person,
-        {
-            "arm_merge": "arm_merge",
-            "record_closed": "record_closed",
-            "record_reanalysis": "record_reanalysis",
-            END: END,
-        },
-    )
-    graph.add_edge("arm_merge", END)
-    graph.add_edge("record_closed", END)
-    graph.add_edge("record_reanalysis", END)
-    return graph
+    return route
 
 
-__all__ = ["LoopState", "await_person", "build", "park"]
+def _after_review(state: State) -> str:
+    return _or_mend("update" if state.get("pull") else "publish")(state)
+
+
+def _after_repair(state: State) -> str:
+    if state.get("outcome"):
+        return _over(state)
+    return "reproduce" if state.get("candidate") else "repair"
+
+
+def _unless_waiting(state: State) -> str:
+    return WAITING if state["outcome"] == "waiting" else END

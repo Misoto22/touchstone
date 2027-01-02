@@ -1,0 +1,100 @@
+# Copy to .github/workflows/touchstone.yml in the repository to look after.
+#
+# Secrets: CLAUDE_CODE_OAUTH_TOKEN, from `claude setup-token`, for a
+# subscription; or ANTHROPIC_API_KEY with `login = "api-key"`.
+# Settings > Actions > General: allow GitHub Actions to create pull requests.
+# Pull requests opened with GITHUB_TOKEN do not start other workflows; use the
+# token of a GitHub App in the second job if your checks have to run on them.
+
+name: Touchstone
+
+on:
+  schedule:
+    - cron: "23 */6 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: touchstone
+  cancel-in-progress: false
+
+permissions: {}
+
+env:
+  LOOP: audit
+  TOUCHSTONE: touchstone-agent # Pin a version: touchstone-agent==X.Y.Z
+
+jobs:
+  # Has the model's login. Can read the repository, and change nothing.
+  propose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      pull-requests: read
+      # To read why a check failed.
+      actions: read
+      checks: read
+      statuses: read
+    outputs:
+      found: ${{ steps.run.outputs.found }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The history says what changed last, and holds the base of older changes.
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.15"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+      - name: Install
+        run: |
+          uv tool install "$TOUCHSTONE"
+          npm install --global @anthropic-ai/claude-code@2.1.358
+          docker pull "$(python3 -c 'import tomllib; print(tomllib.load(open("touchstone.toml", "rb"))["sandbox"]["image"])')"
+      - name: Follow up on an open pull request, or look for one defect
+        id: run
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh auth setup-git
+          touchstone follow-up --dry-run --export change.json
+          if [ ! -f change.json ]; then touchstone run "$LOOP" --dry-run --export change.json; fi
+          if [ -f change.json ]; then echo "found=true" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.run.outputs.found == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: change
+          path: change.json
+          retention-days: 3
+
+  # Can write. Runs no model and none of the project's code.
+  publish:
+    needs: propose
+    if: needs.propose.outputs.found == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.15"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: change
+          path: ${{ runner.temp }}
+      - name: Open or update the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          uv tool install "$TOUCHSTONE"
+          gh auth setup-git
+          touchstone publish "$RUNNER_TEMP/change.json"

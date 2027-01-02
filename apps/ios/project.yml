@@ -1,0 +1,265 @@
+name: Touchstone
+options:
+  bundleIdPrefix: com.misoto22
+  deploymentTarget:
+    iOS: "26.0"
+    macOS: "26.0"
+  developmentLanguage: en
+  # The first XcodeGen that files an Icon Composer .icon as one resource.
+  minimumXcodeGenVersion: "2.45.1"
+configFiles:
+  Debug: Config/Touchstone.xcconfig
+  Release: Config/Touchstone.xcconfig
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_STYLE: Automatic
+    LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+    SWIFT_EMIT_LOC_STRINGS: YES
+packages:
+  AppleKit:
+    url: https://github.com/Misoto22/apple-kit.git
+    minorVersion: 0.6.0
+  # Draws the terminal of a machine. Exactly this one, since the API still changes before 2.0.
+  SwiftTerm:
+    url: https://github.com/migueldeicaza/SwiftTerm.git
+    exactVersion: 1.99.8
+targets:
+  Touchstone:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+      - path: Phone
+      # Made from `core` by its `scripts/build-xcframework.sh`.
+      - path: Generated/TouchstoneCore.swift
+      - path: Shared
+      - path: Resources
+        excludes:
+          - Info.plist
+          - Widget-Info.plist
+          - Mac-Info.plist
+          - "*.entitlements"
+          - AppIcon.icon
+      - path: Resources/AppIcon.icon
+        type: file
+        buildPhase: resources
+      # Made-up answers for `-fixture`; the code that reads them is compiled out of Release.
+      - path: Fixtures
+        buildPhase: resources
+    dependencies:
+      - package: AppleKit
+        product: MisotoFoundation
+      - package: AppleKit
+        product: MisotoTheme
+      - package: AppleKit
+        product: MisotoMotion
+      - package: AppleKit
+        product: MisotoLayout
+      - package: AppleKit
+        product: MisotoComponents
+      - package: AppleKit
+        product: MisotoCharts
+      - package: SwiftTerm
+      - framework: Generated/TouchstoneCore.xcframework
+        embed: false
+      - target: TouchstoneWidget
+    info:
+      path: Resources/Info.plist
+      properties:
+        CFBundleDisplayName: Touchstone
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: en
+        CFBundleLocalizations: [en, zh-Hans]
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        # Without it an iPhone holds what moves at 60 pictures a second, where its screen can show 120.
+        CADisableMinimumFrameDurationOnPhone: true
+        UIAppFonts: [Figtree.ttf, TouchstoneTitle.ttf]
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        NSMicrophoneUsageDescription: What you say becomes text on your own computer.
+        NSFaceIDUsageDescription: Keeps Touchstone shut until it is you.
+        NSCameraUsageDescription: Reads the code that your computer shows, and takes photos that go along with what you say to an agent.
+        NSLocalNetworkUsageDescription: Touchstone reads what your own computer is doing when it is on your network.
+        # Plain http only to unqualified and .local names and to this Mac. Anything else is https.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        ITSAppUsesNonExemptEncryption: false
+        # The app looks for what is new when iOS lets it.
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [com.misoto22.touchstone.refresh]
+        CFBundleURLTypes:
+          - CFBundleURLName: com.misoto22.touchstone
+            CFBundleURLSchemes: [touchstone]
+    entitlements: &shared
+      path: Resources/Touchstone.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.misoto22.touchstone]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.misoto22.touchstone
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+      configs:
+        Release:
+          EXCLUDED_SOURCE_FILE_NAMES: fixtures.json icon-*.png
+  # The same pages on a Mac, and what only the computer itself can do: its settings, and keeping the service there.
+  TouchstoneMac:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources
+      # Made from `core` by its `scripts/build-xcframework.sh`.
+      - path: Generated/TouchstoneCore.swift
+      - path: Shared
+      - path: Mac
+      - path: Resources
+        excludes:
+          - Info.plist
+          - Widget-Info.plist
+          - Mac-Info.plist
+          - "*.entitlements"
+          - AppIcon.icon
+      - path: Resources/AppIcon.icon
+        type: file
+        buildPhase: resources
+      - path: Fixtures
+        buildPhase: resources
+    dependencies:
+      - package: AppleKit
+        product: MisotoFoundation
+      - package: AppleKit
+        product: MisotoTheme
+      - package: AppleKit
+        product: MisotoMotion
+      - package: AppleKit
+        product: MisotoLayout
+      - package: AppleKit
+        product: MisotoComponents
+      - package: AppleKit
+        product: MisotoCharts
+      - package: SwiftTerm
+      - framework: Generated/TouchstoneCore.xcframework
+        embed: false
+    info:
+      path: Resources/Mac-Info.plist
+      properties:
+        CFBundleDisplayName: Touchstone
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: en
+        CFBundleLocalizations: [en, zh-Hans]
+        ATSApplicationFontsPath: .
+        NSMicrophoneUsageDescription: What you say becomes text on your own computer.
+        NSFaceIDUsageDescription: Keeps Touchstone shut until it is you.
+        NSLocalNetworkUsageDescription: Touchstone reads what your own computer is doing when it is on your network.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        CFBundleURLTypes:
+          - CFBundleURLName: com.misoto22.touchstone
+            CFBundleURLSchemes: [touchstone]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.misoto22.touchstone.mac
+        PRODUCT_NAME: Touchstone
+        PRODUCT_MODULE_NAME: Touchstone
+        ENABLE_HARDENED_RUNTIME: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+      configs:
+        Release:
+          EXCLUDED_SOURCE_FILE_NAMES: fixtures.json icon-*.png
+  TouchstoneWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widget
+      - path: Shared
+      - path: Resources/Localizable.xcstrings
+      - path: Resources/Assets.xcassets
+      - path: Resources/PrivacyInfo.xcprivacy
+    dependencies:
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+    info:
+      path: Resources/Widget-Info.plist
+      properties:
+        CFBundleDisplayName: Touchstone
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: en
+        CFBundleLocalizations: [en, zh-Hans]
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements: *shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.misoto22.touchstone.widget
+        TARGETED_DEVICE_FAMILY: "1,2"
+  TouchstoneTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests
+    dependencies:
+      - target: Touchstone
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.misoto22.touchstone.tests
+        GENERATE_INFOPLIST_FILE: YES
+  TouchstoneMacTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: MacTests
+    dependencies:
+      - target: TouchstoneMac
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.misoto22.touchstone.mac.tests
+        # The app is called Touchstone, not as its target.
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/Touchstone.app/Contents/MacOS/Touchstone
+        BUNDLE_LOADER: $(TEST_HOST)
+        GENERATE_INFOPLIST_FILE: YES
+  TouchstoneUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: Touchstone
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.misoto22.touchstone.uitests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  Touchstone:
+    build:
+      targets:
+        Touchstone: all
+        TouchstoneTests: [test]
+        TouchstoneUITests: [test]
+    run:
+      config: Debug
+    test:
+      targets: [TouchstoneTests, TouchstoneUITests]
+  TouchstoneMac:
+    build:
+      targets:
+        TouchstoneMac: all
+        TouchstoneMacTests: [test]
+    run:
+      config: Debug
+    test:
+      targets: [TouchstoneMacTests]

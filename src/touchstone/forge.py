@@ -1,371 +1,387 @@
-"""GitHub, through `gh`.
+"""Pull requests on GitHub, through the operator's signed-in `gh`."""
 
-Every merge goes through `gh pr merge --auto`, never a poll-then-merge loop.
-For the first seconds after a push GitHub reports zero checks and a CLEAN
-state, so a script that merges on "green" merges untested code — and a monitor
-written that way reported success on a pull request whose checks had not even
-registered.
+import dataclasses
+import json
+import os
+import re
+from collections.abc import Iterator, Mapping
+from pathlib import Path
+from typing import Any
+
+from touchstone.command import Result, run
+from touchstone.conversation import Check, Comment, Conversation, Update, origin
+from touchstone.journal import OPEN, Known
+
+PREFIX = "touchstone/"
+_PAGE = 100
+_UPDATER = "dependabot[bot]"
+_PAGES = 10
+#: Conclusions that say something about the code. The others say that a check was
+#: cancelled, or waits for a person.
+_FAILED = ("FAILURE", "TIMED_OUT", "ERROR")
+_LOG = 3_000
+_COLOURED = "--allow-escape-sequences"
+_NOISE = re.compile(r"^\ufeff?\d{4}-\d\d-\d\dT[\d:.]+Z |\x1b\[[\d;]*m")
+_CHECKS = """
+fragment checks on StatusCheckRollup {
+  contexts(first: 100) {
+    nodes {
+      __typename
+      ... on CheckRun { databaseId name status conclusion }
+      ... on StatusContext { context state }
+    }
+  }
+}
+"""
+_COMMIT = """
+query($owner: String!, $name: String!, $commit: GitObjectID!) {
+  repository(owner: $owner, name: $name) {
+    object(oid: $commit) { ... on Commit { statusCheckRollup { ...checks } } }
+  }
+}
+"""
+_TALK = """
+query($owner: String!, $name: String!, $number: Int!, $main: String!) {
+  repository(owner: $owner, name: $name) {
+    object(expression: $main) { ... on Commit { statusCheckRollup { ...checks } } }
+    pullRequest(number: $number) {
+      url state isDraft isCrossRepository headRefName headRefOid body
+      commits(first: 100) {
+        nodes { commit { author { email } parents(first: 1) { nodes { oid } } } }
+      }
+      tip: commits(last: 1) {
+        nodes {
+          commit {
+            checkSuites(first: 100) { nodes { status workflowRun { databaseId } } }
+            statusCheckRollup { ...checks }
+          }
+        }
+      }
+      comments(last: 100) { nodes { ...said } }
+      reviews(last: 50) { nodes { state ...said } }
+      reviewThreads(last: 50) {
+        nodes { isResolved path line comments(last: 20) { nodes { ...said } } }
+      }
+    }
+  }
+}
+fragment said on Comment {
+  id body createdAt viewerDidAuthor author { __typename login }
+}
 """
 
-from __future__ import annotations
 
-import json
-from dataclasses import dataclass
-from typing import Any
-from urllib.parse import quote
-
-from touchstone.execution import Executor
+class ForgeError(RuntimeError):
+    """GitHub refused, or could not be asked."""
 
 
-class ForgeUnavailable(RuntimeError):
-    """GitHub state could not be distinguished from an empty result."""
+def gh(*arguments: str, stdin: str = "", timeout: float = 120) -> Result:
+    """One call of `gh`, with the whole environment: it has several ways to be signed in."""
+
+    def call(*more: str) -> Result:
+        argv = ["gh", *arguments[:1], *more, *arguments[1:]]
+        return run(argv, cwd=Path.cwd(), env=os.environ, stdin=stdin, timeout=timeout)
+
+    result = call()
+    # Logs have colours, which it gives away only when it is told to. Earlier ones do not know how.
+    return call(_COLOURED) if not result.ok and _COLOURED in result.stderr else result
 
 
-@dataclass(frozen=True, slots=True)
-class OperationResult:
-    ok: bool
-    detail: str = ""
-
-    def __bool__(self) -> bool:
-        return self.ok
+def send(path: str, body: Mapping[str, Any] | None = None) -> None:
+    """Have GitHub do something, once. What it answers says nothing that is not read later."""
+    result = gh("api", path, "--method", "POST", "--input", "-", stdin=json.dumps(body or {}))
+    if not result.ok:
+        raise ForgeError(f"GitHub refused: {result.tail()}")
 
 
-@dataclass(frozen=True, slots=True)
-class PullState:
-    number: int
-    head_sha: str
-    branch: str
-    draft: bool
-    check_state: str
-    merged_at: str | None
-    closed: bool
-    created_at: str
-    url: str
-    labels: tuple[str, ...] = ()
+class GitHub:
+    def __init__(self, repository: str, branch: str) -> None:
+        self._repository = repository
+        self._branch = branch
 
-
-class Forge:
-    def __init__(self, slug: str, executor: Executor) -> None:
-        self._slug = slug
-        self._exec = executor
-
-    def _gh(self, argv: list[str], *, timeout: int = 120) -> tuple[bool, str]:
-        result = self._exec.run(["gh", *argv, "--repo", self._slug], timeout=timeout)
-        return (result.ok, result.stdout.strip() or result.stderr.strip())
-
-    def _json(self, argv: list[str]) -> Any:
-        ok, out = self._gh(argv)
-        if not ok:
-            return None
+    def check(self) -> str:
+        """Why GitHub cannot be used, or nothing."""
         try:
-            return json.loads(out)
-        except json.JSONDecodeError:
-            return None
+            self._api("branches?per_page=1")
+        except ForgeError as error:
+            return str(error)
+        return ""
 
-    def _api_json(self, endpoint: str) -> Any:
-        result = self._exec.run(["gh", "api", endpoint], timeout=120)
-        if not result.ok:
-            return None
+    def login(self) -> str:
+        """The GitHub account that `gh` is signed in with."""
+        return self._gh("api", "user", "--jq", ".login").strip()
+
+    def level(self, login: str) -> str:
+        """What GitHub lets this account do with the repository."""
+        found = self._api(f"collaborators/{login}/permission")
+        return str(found.get("role_name") or found.get("permission") or "")
+
+    def find(self, branch: str) -> dict[str, Any] | None:
+        """The pull request from `branch`, in whatever state it is."""
+        owner = self._repository.split("/")[0]
+        found = self._api(f"pulls?state=all&head={owner}:{branch}")
+        return found[0] if found else None
+
+    def open(self, *, branch: str, base: str, title: str, body: str, draft: bool) -> dict[str, Any]:
+        fields = {"head": branch, "base": base, "title": title, "body": body, "draft": draft}
+        return self._api("pulls", method="POST", body=fields)
+
+    def pull(self, number: int) -> dict[str, Any]:
+        return self._api(f"pulls/{number}")
+
+    def ready(self, number: int) -> None:
+        self._gh("pr", "ready", str(number), "--repo", self._repository)
+
+    def unready(self, number: int) -> None:
+        self._gh("pr", "ready", str(number), "--undo", "--repo", self._repository)
+
+    def comment(self, number: int, body: str) -> None:
+        self._api(f"issues/{number}/comments", method="POST", body={"body": body})
+
+    def conversation(self, number: int) -> Conversation:
+        """Everything said about a pull request, by people and by checks."""
+        main = f"refs/heads/{self._branch}"
         try:
-            return json.loads(result.stdout)
-        except json.JSONDecodeError:
-            return None
+            return _conversation(number, self._query(_TALK, number=number, main=main))
+        except ValueError, KeyError, TypeError, IndexError:
+            raise ForgeError(f"GitHub's answer about {number} could not be read") from None
 
-    def open_pulls(self, label: str, *, include_drafts: bool) -> list[dict[str, Any]] | None:
-        """Pull requests holding the slot.
+    def broken(self, commit: str) -> tuple[Check, ...]:
+        """The checks that failed on a commit."""
+        try:
+            checks = _checks(self._query(_COMMIT, commit=commit)["object"])
+            return tuple(
+                Check(_name(check), check.get("databaseId")) for check in checks if _failed(check)
+            )
+        except ValueError, KeyError, TypeError:
+            raise ForgeError(f"GitHub's answer about {commit} could not be read") from None
 
-        `include_drafts` differs by loop and the difference is not an
-        inconsistency. For the code audit only a pull request actually trying
-        to merge counts, or the first medium-risk finding would be the last
-        thing the loop ever did. For the harness review R-HAR-1 says "never
-        more than one open at a time" — open, not open-and-not-a-draft.
-        """
-        payload = self._json(
-            [
-                "pr",
-                "list",
-                "--label",
-                label,
-                "--state",
-                "open",
-                "--json",
-                "number,isDraft,createdAt,url",
-            ]
-        )
-        if not isinstance(payload, list):
-            return None
-        for pull in payload:
-            number = pull.get("number") if isinstance(pull, dict) else None
-            if (
-                not isinstance(pull, dict)
-                or isinstance(number, bool)
-                or not isinstance(number, int)
-                or number <= 0
-                or not isinstance(pull.get("isDraft"), bool)
-            ):
+    def log(self, check: Check) -> str | None:
+        """The end of what a failed check wrote. `None`: it never ran, so it says nothing."""
+        if check.run is None:
+            return "(it has no log)"
+        # A job of GitHub Actions has the number of its check run.
+        job = f"actions/jobs/{check.run}"
+        try:
+            if not self._api(job)["steps"]:
+                # No machine, or an account that cannot pay for one.
                 return None
-        pulls = payload
-        if include_drafts:
-            return pulls
-        return [pull for pull in pulls if not pull.get("isDraft")]
+            return _relevant(self._gh("api", f"repos/{self._repository}/{job}/logs"))
+        except ForgeError:
+            # Another app's check, or a log that is gone.
+            run = f"check-runs/{check.run}"
+            output = self._api(run).get("output") or {}
+            notes = [note["message"] for note in self._api(f"{run}/annotations")]
+            parts = [output.get("title"), output.get("summary"), *notes]
+            text = "\n".join(part for part in parts if part)
+            return text.strip()[:_LOG] or "(its log cannot be read)"
 
-    def repository_info(self) -> dict[str, Any] | None:
-        payload = self._api_json(f"repos/{self._slug}")
-        if not isinstance(payload, dict):
-            return None
-        name = payload.get("full_name")
-        branch = payload.get("default_branch")
-        auto_merge = payload.get("allow_auto_merge")
-        if (
-            not isinstance(name, str)
-            or not name
-            or not isinstance(branch, str)
-            or not branch
-            or not isinstance(auto_merge, bool)
-        ):
-            return None
-        return {
-            "nameWithOwner": name,
-            "defaultBranchRef": {"name": branch},
-            "autoMergeAllowed": auto_merge,
-            # Which strategies this repository permits, so a Loop asking for
-            # one it does not can be refused before a branch is pushed.
-            "squashMergeAllowed": bool(payload.get("allow_squash_merge", False)),
-            "mergeCommitAllowed": bool(payload.get("allow_merge_commit", False)),
-            "rebaseMergeAllowed": bool(payload.get("allow_rebase_merge", False)),
-        }
+    def merge(self, number: int, head: str) -> None:
+        """Merge exactly `head`. GitHub refuses if the branch has moved, or a rule is not kept."""
+        allowed = json.loads(self._gh("api", f"repos/{self._repository}"))
+        way = way_to_merge(
+            squash=allowed.get("allow_squash_merge"),
+            merge=allowed.get("allow_merge_commit"),
+            rebase=allowed.get("allow_rebase_merge"),
+        )
+        if not way:
+            raise ForgeError("the repository allows no way to merge")
+        body = {"sha": head, "merge_method": way}
+        self._api(f"pulls/{number}/merge", method="PUT", body=body)
 
-    def branch_protection(self, branch: str) -> bool | None:
-        payload = self._api_json(f"repos/{self._slug}/branches/{quote(branch, safe='')}")
-        if not isinstance(payload, dict) or not isinstance(payload.get("protected"), bool):
-            return None
-        return payload["protected"]
+    def close(self, number: int) -> None:
+        self._api(f"pulls/{number}", method="PATCH", body={"state": "closed"})
 
-    def labels(self) -> set[str]:
-        payload = self._json(["label", "list", "--limit", "100", "--json", "name"])
-        if not isinstance(payload, list):
+    def updates(self) -> tuple[Update, ...]:
+        """The open pull requests of Dependabot, and whether each closes a known hole."""
+        found = self._api(f"pulls?state=open&base={self._branch}&per_page={_PAGE}")
+        pulls = [pull for pull in found if (pull["user"] or {}).get("login") == _UPDATER]
+        holes = self._holes() if pulls else set()
+        return tuple(
+            Update(
+                number=pull["number"],
+                title=pull["title"],
+                url=pull["html_url"],
+                created=pull["created_at"],
+                is_pressing=not holes.isdisjoint(re.findall(r"[\w@./-]+", pull["title"])),
+            )
+            for pull in pulls
+        )
+
+    def _holes(self) -> set[str]:
+        """The packages with a known hole. Where GitHub does not tell, none is pressing."""
+        try:
+            alerts = self._api(f"dependabot/alerts?state=open&per_page={_PAGE}")
+        except ForgeError:
             return set()
-        return {
-            item["name"]
-            for item in payload
-            if isinstance(item, dict) and isinstance(item.get("name"), str) and item["name"]
-        }
+        return {alert["security_vulnerability"]["package"]["name"] for alert in alerts}
 
-    def ensure_label(self, name: str, *, color: str, description: str) -> bool:
-        ok, _ = self._gh(
-            [
-                "label",
-                "create",
-                name,
-                "--color",
-                color,
-                "--description",
-                description,
-                "--force",
-            ]
+    def findings(self, known: tuple[Known, ...]) -> tuple[Known, ...]:
+        """Findings whose pull request says something the journal does not know."""
+        recorded = {finding.id: finding for finding in known}
+        news = []
+        for pull in self._recent():
+            branch, home = pull["head"]["ref"], pull["head"]["repo"]
+            # Anyone can open a pull request from a fork and call its branch so.
+            if not branch.startswith(PREFIX) or not home:
+                continue
+            if home["full_name"].casefold() != self._repository.casefold():
+                continue
+            earlier = recorded.get(branch.removeprefix(PREFIX))
+            state, reason = _standing(pull)
+            if earlier is None:
+                news.append(self._foreign(pull, state, reason))
+            elif _differs(earlier.state, state):
+                news.append(_moved(earlier, state, reason, pull["number"]))
+        return tuple(news)
+
+    def _recent(self) -> Iterator[dict[str, Any]]:
+        """The pull requests that changed last, as many as are worth the time."""
+        for page in range(1, _PAGES + 1):
+            order = "state=all&sort=updated&direction=desc"
+            pulls = self._api(f"pulls?{order}&per_page={_PAGE}&page={page}")
+            yield from pulls
+            if len(pulls) < _PAGE:
+                return
+
+    def _foreign(self, pull: dict[str, Any], state: str, reason: str) -> Known:
+        source = origin(pull["body"] or "")
+        files = self._api(f"pulls/{pull['number']}/files?per_page=100")
+        return Known(
+            id=pull["head"]["ref"].removeprefix(PREFIX),
+            title=source.finding.title if source else pull["title"],
+            summary="",
+            state=state,
+            reason=reason,
+            paths=tuple(file["filename"] for file in files),
+            pull=pull["number"],
+            loop=source.loop if source else "",
         )
-        return ok
 
-    def latest_run(self, workflow: str, *, branch: str | None = None) -> str:
-        """A workflow's most recent conclusion, or `pending` when it has none.
+    def _query(self, query: str, **variables: Any) -> dict[str, Any]:
+        owner, name = self._repository.split("/")
+        asked = {"query": query + _CHECKS, "variables": {"owner": owner, "name": name} | variables}
+        answer = json.loads(self._gh("api", "graphql", "--input", "-", stdin=json.dumps(asked)))
+        return answer["data"]["repository"]
 
-        `//` in jq only substitutes null, and an in-progress run reports an
-        empty string — which read as neither success nor failure and made the
-        log a question rather than an answer.
-        """
-        argv = ["run", "list", "--workflow", workflow, "--limit", "1", "--json", "conclusion"]
-        if branch:
-            argv += ["--branch", branch]
-        payload = self._json(argv)
-        if not isinstance(payload, list) or not payload or not isinstance(payload[0], dict):
-            return "unknown"
-        conclusion = payload[0].get("conclusion")
-        return conclusion if isinstance(conclusion, str) and conclusion else "pending"
+    def _api(self, path: str, *, method: str = "GET", body: dict[str, Any] | None = None) -> Any:
+        send = ("--method", method, "--input", "-") if body is not None else ()
+        text = json.dumps(body) if body is not None else ""
+        answer = self._gh("api", f"repos/{self._repository}/{path}", *send, stdin=text)
+        try:
+            return json.loads(answer)
+        except json.JSONDecodeError:
+            raise ForgeError(f"GitHub's answer about {path} could not be read") from None
 
-    def create_pull(
-        self,
-        *,
-        base: str,
-        head: str,
-        title: str,
-        body: str,
-        label: str,
-        draft: bool = False,
-    ) -> int | None:
-        argv = [
-            "pr",
-            "create",
-            "--base",
-            base,
-            "--head",
-            head,
-            "--title",
-            title,
-            "--body",
-            body,
-            "--label",
-            label,
-        ]
-        if draft:
-            argv.append("--draft")
-        ok, out = self._gh(argv, timeout=180)
-        if not ok:
-            return None
-        digits = "".join(char for char in out.rsplit("/", 1)[-1] if char.isdigit())
-        return int(digits) if digits else None
-
-    def pull(self, number: int) -> PullState | None:
-        payload = self._json(
-            [
-                "pr",
-                "view",
-                str(number),
-                "--json",
-                "number,headRefOid,headRefName,isDraft,state,mergedAt,"
-                "createdAt,url,statusCheckRollup,labels",
-            ]
-        )
-        return _pull_state(payload) if isinstance(payload, dict) else None
-
-    def pull_for_branch(self, branch: str) -> PullState | None:
-        payload = self._json(
-            [
-                "pr",
-                "list",
-                "--head",
-                branch,
-                "--state",
-                "open",
-                "--limit",
-                "1",
-                "--json",
-                "number,headRefOid,headRefName,isDraft,state,mergedAt,"
-                "createdAt,url,statusCheckRollup,labels",
-            ]
-        )
-        if not isinstance(payload, list):
-            raise ForgeUnavailable("could not verify the existing pull request")
-        if not payload:
-            return None
-        if len(payload) != 1 or not isinstance(payload[0], dict):
-            raise ForgeUnavailable("existing pull request response is malformed")
-        pull = _pull_state(payload[0])
-        if pull is None:
-            raise ForgeUnavailable("existing pull request response is malformed")
-        return pull
-
-    def branch_exists(self, branch: str) -> bool | None:
-        endpoint = f"repos/{self._slug}/git/ref/heads/{quote(branch, safe='')}"
-        result = self._exec.run(["gh", "api", endpoint, "--silent"], timeout=120)
-        if result.ok:
-            return True
-        detail = (result.stderr or result.stdout).lower()
-        if "404" in detail or "not found" in detail:
-            return False
-        return None
-
-    def arm_auto_merge(
-        self, number: int, *, strategy: str = "squash", delete_branch: bool = True
-    ) -> OperationResult:
-        """Hand the merge to the forge, the way the Loop asked for it.
-
-        The strategy is a parameter because a repository decides which it
-        permits, and `gh` refuses the others. Hard-coding one meant a project
-        that had turned off squash merging got a failure after its pull request
-        already existed — reported into a detail string and nowhere else.
-        """
-
-        argv = ["pr", "merge", str(number), "--auto", f"--{strategy}"]
-        if delete_branch:
-            argv.append("--delete-branch")
-        ok, detail = self._gh(argv)
-        return OperationResult(ok, "" if ok else detail)
-
-    def to_draft(self, number: int) -> OperationResult:
-        ok, detail = self._gh(["pr", "ready", str(number), "--undo"])
-        return OperationResult(ok, "" if ok else detail)
-
-    def mark_ready(self, number: int) -> OperationResult:
-        ok, detail = self._gh(["pr", "ready", str(number)])
-        return OperationResult(ok, "" if ok else detail)
-
-    def add_label(self, number: int, label: str) -> OperationResult:
-        ok, detail = self._gh(["pr", "edit", str(number), "--add-label", label])
-        return OperationResult(ok, "" if ok else detail)
-
-    def close(self, number: int, comment: str) -> OperationResult:
-        ok, detail = self._gh(["pr", "close", str(number), "--delete-branch", "--comment", comment])
-        return OperationResult(ok, "" if ok else detail)
+    def _gh(self, *arguments: str, stdin: str = "") -> str:
+        result = gh(*arguments, stdin=stdin)
+        if not result.ok:
+            raise ForgeError(f"gh {arguments[0]} failed: {result.tail()}")
+        return result.stdout
 
 
-def _pull_state(payload: dict[str, Any]) -> PullState | None:
-    number = payload.get("number")
-    if isinstance(number, bool) or not isinstance(number, int) or number <= 0:
-        return None
-    for key in ("headRefOid", "headRefName", "state", "createdAt", "url"):
-        if key in payload and not isinstance(payload[key], str):
-            return None
-    if "isDraft" in payload and not isinstance(payload["isDraft"], bool):
-        return None
-    if (
-        "mergedAt" in payload
-        and payload["mergedAt"] is not None
-        and not isinstance(payload["mergedAt"], str)
-    ):
-        return None
-    merged_at = payload.get("mergedAt")
-    state = str(payload.get("state") or "").upper()
-    return PullState(
+def way_to_merge(*, squash: bool | None, merge: bool | None, rebase: bool | None) -> str:
+    """The first that a repository allows, as GitHub calls it. Empty: none."""
+    ways = (("squash", squash), ("merge", merge), ("rebase", rebase))
+    return next((way for way, is_allowed in ways if is_allowed), "")
+
+
+def _differs(recorded: str, actual: str) -> bool:
+    """Whether GitHub knows better. The journal keeps the finer word otherwise."""
+    if actual == "merged":
+        return recorded != "merged"
+    return (recorded in OPEN) != (actual in OPEN)
+
+
+def _standing(pull: dict[str, Any]) -> tuple[str, str]:
+    if pull["merged_at"]:
+        return "merged", "it was merged"
+    if pull["state"] == "closed":
+        return "closed", "it was closed on GitHub"
+    return ("waiting", "its draft is open") if pull["draft"] else ("proposed", "it is open")
+
+
+def _moved(earlier: Known, state: str, reason: str, number: int) -> Known:
+    return dataclasses.replace(earlier, state=state, reason=reason, pull=number)
+
+
+def _conversation(number: int, answer: dict[str, Any]) -> Conversation:
+    pull = answer["pullRequest"]
+    commits = [node["commit"] for node in pull["commits"]["nodes"]]
+    said = [(node, "") for node in pull["comments"]["nodes"]]
+    # An approval asks for nothing.
+    said += [(node, "") for node in pull["reviews"]["nodes"] if node["state"] != "APPROVED"]
+    for thread in pull["reviewThreads"]["nodes"]:
+        if not thread["isResolved"]:
+            place = f"{thread['path']}:{thread['line']}" if thread["line"] else thread["path"]
+            said += [(node, place) for node in thread["comments"]["nodes"]]
+    said.sort(key=lambda item: item[0]["createdAt"])
+    broken = {_name(check) for check in _checks(answer["object"]) if _failed(check)}
+    tip = pull["tip"]["nodes"][0]["commit"]
+    checks = _checks(tip)
+    return Conversation(
         number=number,
-        head_sha=str(payload.get("headRefOid") or ""),
-        branch=str(payload.get("headRefName") or ""),
-        draft=bool(payload.get("isDraft")),
-        check_state=_check_state(payload.get("statusCheckRollup")),
-        merged_at=str(merged_at) if merged_at else None,
-        closed=state == "CLOSED" and not merged_at,
-        created_at=str(payload.get("createdAt") or ""),
-        url=str(payload.get("url") or ""),
-        labels=_labels(payload.get("labels")),
+        url=pull["url"],
+        branch=pull["headRefName"],
+        open=pull["state"] == "OPEN",
+        draft=pull["isDraft"],
+        foreign=pull["isCrossRepository"],
+        head=pull["headRefOid"],
+        base=commits[0]["parents"]["nodes"][0]["oid"],
+        committers=frozenset((commit["author"] or {}).get("email") or "" for commit in commits),
+        body=pull["body"],
+        comments=tuple(_comment(node, place) for node, place in said),
+        failing=tuple(
+            Check(_name(check), check.get("databaseId"))
+            for check in checks
+            if _failed(check) and _name(check) not in broken
+        ),
+        running=any(_running(check) for check in checks) or _has_more_to_come(tip),
+        passed=any((each.get("conclusion") or each.get("state")) == "SUCCESS" for each in checks),
     )
 
 
-def _labels(raw: Any) -> tuple[str, ...]:
-    if not isinstance(raw, list):
-        return ()
-    names = [
-        row["name"]
-        for row in raw
-        if isinstance(row, dict) and isinstance(row.get("name"), str) and row["name"]
-    ]
-    return tuple(sorted(set(names)))
+def _comment(node: dict[str, Any], place: str) -> Comment:
+    # The account is gone when there is no author.
+    author = node["author"] or {"__typename": "", "login": "ghost"}
+    return Comment(
+        id=node["id"],
+        author=author["login"],
+        body=node["body"],
+        person=author["__typename"] == "User",
+        own=node["viewerDidAuthor"],
+        where=place,
+    )
 
 
-def _check_state(raw: Any) -> str:
-    if not isinstance(raw, list) or not raw:
-        return "unknown"
-    conclusions: list[str] = []
-    pending = False
-    for item in raw:
-        if not isinstance(item, dict):
-            pending = True
-            continue
-        conclusion = str(item.get("conclusion") or "").upper()
-        status = str(item.get("status") or "").upper()
-        if conclusion:
-            conclusions.append(conclusion)
-        if not conclusion or status not in {"", "COMPLETED"}:
-            pending = True
-    if any(
-        conclusion
-        in {"FAILURE", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE", "STALE"}
-        for conclusion in conclusions
-    ):
-        return "failure"
-    if pending:
-        return "pending"
-    if conclusions and all(item in {"SUCCESS", "NEUTRAL", "SKIPPED"} for item in conclusions):
-        return "success"
-    return "unknown"
+def _checks(commit: dict[str, Any] | None) -> list[dict[str, Any]]:
+    rollup = (commit or {}).get("statusCheckRollup")
+    return rollup["contexts"]["nodes"] if rollup else []
 
 
-__all__ = ["Forge", "ForgeUnavailable", "OperationResult", "PullState"]
+def _name(check: dict[str, Any]) -> str:
+    return check["name"] if check["__typename"] == "CheckRun" else check["context"]
+
+
+def _failed(check: dict[str, Any]) -> bool:
+    return (check.get("conclusion") or check.get("state")) in _FAILED
+
+
+def _running(check: dict[str, Any]) -> bool:
+    if check["__typename"] == "CheckRun":
+        return check["status"] != "COMPLETED"
+    return check["state"] in ("PENDING", "EXPECTED")
+
+
+def _has_more_to_come(commit: dict[str, Any]) -> bool:
+    """Whether a workflow goes on, whose next job has no check until the last one is done."""
+    # The suite of an app that never checks anything waits for ever, and is no workflow.
+    suites = (commit.get("checkSuites") or {}).get("nodes") or ()
+    return any(suite["workflowRun"] and suite["status"] != "COMPLETED" for suite in suites)
+
+
+def _relevant(log: str) -> str:
+    """The part of an Actions log before its last error, without times and colours."""
+    lines = [_NOISE.sub("", line) for line in log.splitlines()]
+    errors = [number for number, line in enumerate(lines) if line.startswith("##[error]")]
+    return "\n".join(lines[: errors[-1] + 1] if errors else lines)[-_LOG:]

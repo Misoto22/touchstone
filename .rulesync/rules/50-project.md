@@ -7,8 +7,8 @@ scope: project
 
 # Touchstone
 
-- **[TOUCH-ARCH-001] MUST — Keep unattended work fail-closed.** Durable schedules, candidate lineage, verification attestations, publishing authority, and recovery state remain separated across the documented stages.
-- **[TOUCH-SEC-001] MUST — Preserve credential isolation.** Project code and preparation gates do not receive model, state, or publishing credentials; each stage receives only its documented credential and sanitized environment.
-- **[TOUCH-CONF-001] MUST — Respect configuration ownership.** `touchstone.toml` is project-owned, `.touchstone/generated.toml` is machine-owned, unknown keys fail closed, and generated configuration changes use the supported migration or profile commands.
-- **[TOUCH-GATE-001] MUST — Keep executable validation explicit.** New validation commands start disabled, require reviewed capabilities and preparation, and never become passing evidence when unsupported or inconclusive.
-- **[TOUCH-TEST-001] MUST — Run package quality gates.** Use the uv-managed development environment and run pytest, Ruff, packaging, and repository-specific integration checks applicable to the change.
+- **[TOUCH-ARCH-002] MUST — Keep unattended work fail-closed.** Proof, checks and review are established by separate steps on clean trees; a missing or failed one never counts as passed, and nothing is merged without a person unless the owner's configuration hands that over.
+- **[TOUCH-SEC-002] MUST — Preserve credential isolation.** Project code runs in the sandbox without network or credentials; what models, programs and people may do is decided in `permissions` alone, built-in rules cannot be loosened, and refusals are kept in the audit log; the CLI receives only its configured login, and the publishing login reaches only Git and `gh`.
+- **[TOUCH-CONF-002] MUST — Respect configuration ownership.** `touchstone.toml` is the only configuration file and is project-owned; unknown keys are errors.
+- **[TOUCH-GATE-002] MUST — Keep evidence apart from claims.** What a model says is a claim; only a program's own run of a test or check is evidence, and a test that could not run is never a pass.
+- **[TOUCH-TEST-002] MUST — Run package quality gates.** Use the uv-managed development environment and run pytest, Ruff and packaging checks; compare `touchstone eval` before and after changing a brief, a tool or a default model.

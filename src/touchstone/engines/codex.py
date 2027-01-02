@@ -1,165 +1,142 @@
-"""Codex, through `codex exec`."""
+"""GPT models, through the official `codex` program and a ChatGPT subscription.
 
-from __future__ import annotations
+Its own tools are switched off, and it runs in an empty folder that it may only
+read. A session that still does something by itself is ended.
+"""
 
 import json
-from pathlib import PurePosixPath
+from typing import Any
 
-from touchstone.engines.base import (
-    Session,
-    blocked_reason,
-    engine_environment,
-    failed_limit,
-    keep,
+from touchstone import toolserver
+from touchstone.command import Result, environment, follow
+from touchstone.config import Models
+from touchstone.engines import Session, event, office, patience
+from touchstone.prices import Tokens, cost
+from touchstone.sandbox import CLIENT
+from touchstone.toolbox import Desk
+
+#: What the program can do besides our tools.
+_OFF = (
+    "apps",
+    "browser_use",
+    "browser_use_external",
+    "computer_use",
+    "goals",
+    "hooks",
+    "image_generation",
+    "in_app_browser",
+    "multi_agent",
+    "plugins",
+    "shell_tool",
+    "sleep_tool",
+    "tool_suggest",
+    "unified_exec",
+    "view_image",
 )
-from touchstone.execution import Executor
+#: What an item of a sound session can be, besides a call of our tools.
+_HARMLESS = ("agent_message", "error", "reasoning", "todo_list")
+#: The model calls our tools from a script, which these two run. It reaches nothing else.
+_SCRIPT = ("exec", "wait")
 
 
-class CodexEngine:
-    name = "codex"
-    #: `codex exec` reports no cost at all.
-    reports_cost = False
-    #: Sandbox modes, not per-path rules. `workspace-write` grants the whole
-    #: worktree, so the diff check afterwards is the only path enforcement.
-    enforces_paths = False
+class Codex:
+    def __init__(self, models: Models) -> None:
+        self._models = models
 
-    def __init__(self, config, executor: Executor, engine=None) -> None:  # type: ignore[no-untyped-def]
-        self._config = config
-        # Which member of the engine pool this instance speaks for. A Loop that
-        # names one gets its own model, endpoint, and credential variable; the
-        # unnamed engine is what every other Loop keeps running on.
-        self._engine = engine if engine is not None else config.engine
-        self._exec = executor
+    def session(self, instructions: str, task: str, desk: Desk) -> Session:
+        settings = self._models.of(desk.role)
+        with office(desk) as place:
+            reader = _Reader()
+            server = f"mcp_servers.{toolserver.NAME}"
+            given = {
+                "approval_policy": "never",
+                "web_search": "disabled",
+                "developer_instructions": instructions,
+                f"{server}.command": place.server["command"],
+                f"{server}.args": place.server["args"],
+                f"{server}.tool_timeout_sec": patience(desk),
+                f"{server}.default_tools_approval_mode": "approve",
+                # The program passes on next to nothing by itself.
+                f"{server}.env": environment(*CLIENT),
+            }
+            if settings.effort:
+                given["model_reasoning_effort"] = settings.effort
+            result = follow(
+                [
+                    *("codex", "exec", "--json", "--ephemeral", "--skip-git-repo-check"),
+                    *("--ignore-user-config", "--ignore-rules", "--sandbox", "read-only"),
+                    *(part for name in _OFF for part in ("--disable", name)),
+                    *(("--model", settings.name) if settings.name else ()),
+                    *(part for name in given for part in ("-c", f"{name}={_toml(given[name])}")),
+                    "-",
+                ],
+                reader.line,
+                cwd=place.work,
+                timeout=settings.timeout,
+                env=environment("CODEX_HOME"),
+                stdin=task,
+            )
+            return Session(
+                report=place.report(),
+                failure=reader.failure(result),
+                model=settings.name or "codex",
+                cost=cost(settings.name, reader.tokens) if reader.tokens else None,
+                tokens_in=reader.tokens.all_in if reader.tokens else None,
+                tokens_out=reader.tokens.out if reader.tokens else None,
+                tokens=reader.tokens,
+                calls=place.calls(),
+            )
 
-    def _argv(self, *, worktree: str, effort: str, sandbox: str, model: str = "") -> list[str]:
-        argv = ["codex", "exec", "-C", worktree]
-        chosen = model or self._engine.model
-        if chosen:
-            argv += ["-m", chosen]
-        argv += [
-            "-c",
-            f"model_reasoning_effort={effort}",
-            "-s",
-            sandbox,
-            # The worktree is a linked checkout, not a clone.
-            "--skip-git-repo-check",
-        ]
-        argv += self._provider_argv()
-        argv += list(self._engine.extra_args)
-        return argv
 
-    def _provider_argv(self) -> list[str]:
-        """Point the session at a configured endpoint instead of the default.
-
-        Codex selects a provider by name, so the address, the HTTP shape and
-        the variable holding the key are declared together rather than guessed
-        from a single override. `env_key` names the variable; the key itself
-        stays in the environment and never reaches the command line.
-        """
-        base_url = self._engine.base_url
-        if not base_url:
-            return []
-        provider = "touchstone"
-        return [
-            "-c",
-            f"model_providers.{provider}.name=Touchstone configured endpoint",
-            "-c",
-            f"model_providers.{provider}.base_url={base_url}",
-            "-c",
-            f"model_providers.{provider}.wire_api={self._engine.wire_api}",
-            "-c",
-            f"model_providers.{provider}.env_key=OPENAI_API_KEY",
-            "-c",
-            f"model_provider={provider}",
-        ]
-
-    def _session(self, result, transcript: str, *, cost: float | None = None) -> Session:  # type: ignore[no-untyped-def]
-        blocked = blocked_reason(transcript)
-        return Session(
-            # A blocked session is not ok, whatever the exit code said. This is
-            # the whole point: `codex exec` exits 0 after refusing every write.
-            ok=result.ok and blocked is None,
-            text=result.stdout,
-            cost=cost,
-            timed_out=result.timed_out,
-            detail=blocked or result.tail(),
-            blocked=blocked,
-            limited=failed_limit(result.ok, transcript),
+def _toml(value: Any) -> str:
+    if isinstance(value, dict):
+        return (
+            "{" + ", ".join(f"{_toml(name)} = {_toml(each)}" for name, each in value.items()) + "}"
         )
+    # A JSON string is one of TOML too, as long as it is not split into surrogates.
+    return json.dumps(value, ensure_ascii=False).replace("\x7f", "\\u007f")
 
-    def _model_environment(self) -> dict[str, str] | None:
-        """The environment for a model call, when this executor can replace one.
 
-        Over ssh it cannot: assignments would be appended to the remote command,
-        overriding the configured remote `PATH` and `HOME` and putting a local
-        API key on a remote command line. The remote environment is configured
-        by `execution.ssh.env`, which is where an ssh installation's credentials
-        already belong.
-        """
-        if not self._exec.replaces_environment:
-            return None
-        return engine_environment(
-            self.name,
-            base_url=self._engine.base_url,
-            api_key_env=self._engine.api_key_env,
-        )
+class _Reader:
+    def __init__(self) -> None:
+        self._stop = ""
+        self._is_done = False
+        self.tokens: Tokens | None = None
 
-    def author(
-        self, brief: str, *, worktree: str, denied: tuple[str, ...], model: str = ""
-    ) -> Session:
-        # `denied` is accepted and not used, deliberately. Codex has no
-        # per-path deny list, and pretending otherwise by filtering the brief
-        # would imply an enforcement that does not exist. `enforces_paths` is
-        # false; the caller checks the diff.
-        argv = self._argv(
-            worktree=worktree,
-            effort=self._engine.audit_effort,
-            model=model,
-            sandbox=self._engine.sandbox,
-        )
-        argv.append(brief)
-        result = self._exec.run(
-            argv,
-            timeout=self._engine.timeout_seconds,
-            env=self._model_environment(),
-        )
-        transcript = result.stdout + result.stderr
-        keep(self._config.state_dir, "engine-author.log", transcript)
-        return self._session(result, transcript)
+    def line(self, text: str) -> bool:
+        told = event(text)
+        kind = told.get("type")
+        if kind in ("item.started", "item.completed"):
+            self._stop = self._looked_at(told.get("item") or {})
+        elif kind == "turn.completed":
+            self._is_done = True
+            used = told.get("usage") or {}
+            cached, written = (
+                used.get("cached_input_tokens", 0),
+                used.get("cache_write_input_tokens", 0),
+            )
+            self.tokens = Tokens(
+                fresh=max(0, used.get("input_tokens", 0) - cached - written),
+                cached=cached,
+                written=written,
+                out=used.get("output_tokens", 0),
+            )
+        return not self._stop
 
-    def review(self, brief: str, *, worktree: str, schema: dict, model: str = "") -> Session:
-        schema_path = str(PurePosixPath(worktree) / ".harness-review-schema.json")
-        answer_path = str(PurePosixPath(worktree) / ".harness-review-answer.json")
-        self._exec.write_text(schema_path, json.dumps(schema))
+    @staticmethod
+    def _looked_at(item: dict[str, Any]) -> str:
+        kind = item.get("type")
+        if kind == "mcp_tool_call" and item.get("server") == toolserver.NAME:
+            return ""
+        if kind in _HARMLESS or (kind == "tool_call" and item.get("tool") in _SCRIPT):
+            return ""
+        return "the codex session used a tool it was not given"
 
-        argv = self._argv(
-            worktree=worktree,
-            effort=self._engine.review_effort,
-            model=model,
-            sandbox="read-only",
-        )
-        argv += ["--output-schema", schema_path, "--output-last-message", answer_path, brief]
-        result = self._exec.run(
-            argv,
-            timeout=self._engine.timeout_seconds,
-            env=self._model_environment(),
-        )
-        answer = self._exec.read_text(answer_path) or ""
-        transcript = result.stdout + result.stderr
-        keep(self._config.state_dir, "engine-review.log", transcript)
-        # These two are how this engine is asked and answered, not anything
-        # the repository should carry.
-        self._exec.run(["rm", "-f", schema_path, answer_path], timeout=30)
-        session = self._session(result, transcript)
-        return Session(
-            ok=session.ok and bool(answer.strip()),
-            text=answer,
-            cost=None,
-            timed_out=session.timed_out,
-            detail=session.detail,
-            blocked=session.blocked,
-            limited=session.limited,
-        )
-
-    def __repr__(self) -> str:  # pragma: no cover - debugging aid
-        return f"CodexEngine(model={self._engine.model!r}, at={self._exec.where!r})"
+    def failure(self, result: Result) -> str:
+        if result.code == 127:
+            return "the codex CLI is not installed"
+        if self._stop:
+            return self._stop
+        if result.timed_out:
+            return "the codex session ran out of time"
+        return "" if self._is_done and result.ok else "the codex session failed"

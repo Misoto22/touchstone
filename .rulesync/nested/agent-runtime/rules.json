@@ -7,7 +7,7 @@
       "level": "MUST",
       "scope": "nested",
       "owner": "Misoto22/touchstone",
-      "status": "active",
+      "status": "deprecated",
       "since": "0.1.0",
       "statement": "Claude and Codex runtime packages retain their own committed lockfiles and must not float dependencies during an unattended run.",
       "rationale": "This repository-owned constraint preserves its established architecture and delivery contract.",
@@ -32,7 +32,8 @@
           "path": "tests/test_action_contract.py",
           "blocking": true
         }
-      ]
+      ],
+      "replacement": null
     },
     {
       "id": "TOUCH-AGENT-002",
@@ -40,7 +41,7 @@
       "level": "MUST",
       "scope": "nested",
       "owner": "Misoto22/touchstone",
-      "status": "active",
+      "status": "deprecated",
       "since": "0.1.0",
       "statement": "Runtime adapters translate the shared Touchstone candidate contract without moving verification, publishing authority, or another engine's credential into the model process.",
       "rationale": "This repository-owned constraint preserves its established architecture and delivery contract.",
@@ -61,7 +62,8 @@
           "path": "tests/test_hosted_runtime.py",
           "blocking": true
         }
-      ]
+      ],
+      "replacement": null
     }
   ]
 }

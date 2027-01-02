@@ -1,64 +1,50 @@
-from __future__ import annotations
+import pytest
+from conftest import FINDING
 
-from types import SimpleNamespace
+from touchstone.config import Limits
+from touchstone.permissions import FileRules
+from touchstone.policy import concerns
+from touchstone.records import Candidate, Finding, Proof, Review
 
-from touchstone.nodes import classify
-
-
-class LoopWithoutProjectProtection:
-    protected_paths: tuple[str, ...] = ()
-
-
-class ConfigWithoutHarness:
-    harness = None
+PROVEN = Proof(outcome="proven", detail="both ways")
+APPROVED = Review(verdict="approve", reason="Fine.")
 
 
-class ConfigWithHarness:
-    def __init__(self, mode: str, entrypoint: str) -> None:
-        self.harness = SimpleNamespace(mode=mode, entrypoint=entrypoint)
+def judge(*paths, risk="low", proof=PROVEN, review=APPROVED, **rules):
+    finding = Finding.model_validate({**FINDING, "risk": risk})
+    candidate = Candidate(base="0" * 40, patch="x", paths=paths or ("src/a.py",))
+    return concerns(finding, candidate, proof, review, FileRules(**rules), Limits())
 
 
-def test_builtin_control_paths_cannot_be_removed_by_project_config() -> None:
-    protected = classify._protected_paths(LoopWithoutProjectProtection(), ConfigWithoutHarness())
-
-    assert ".github/" in protected
-    assert "touchstone.toml" in protected
-    assert "**/migrations/" in protected
-    assert "**/schema.*" in protected
+def test_nothing_to_say_about_a_proven_approved_low_risk_change():
+    assert judge() == ()
 
 
-def test_a_declared_harness_entrypoint_is_protected() -> None:
-    """Only the root `AGENTS.md` was built in; a custom entrypoint was editable and unescalated."""
-    protected = classify._protected_paths(
-        LoopWithoutProjectProtection(), ConfigWithHarness("embedded", "docs/rules.md")
-    )
-
-    assert "docs/rules.md" in protected
-
-
-def test_an_external_harness_entrypoint_is_not_a_repository_path() -> None:
-    """An external entrypoint names a file in the snapshot, not in the repository under audit."""
-    protected = classify._protected_paths(
-        LoopWithoutProjectProtection(), ConfigWithHarness("external", "harness/00-INDEX.md")
-    )
-
-    assert "harness/00-INDEX.md" not in protected
+@pytest.mark.parametrize(
+    "path",
+    [".github/workflows/ci.yml", "db/migrations/1.sql", ".env.example", "a/CLAUDE.md",
+     "touchstone.toml", "infra/main.tf"],
+)  # fmt: skip
+def test_protected_files_go_to_a_person(path):
+    assert path in judge(path, protected=("infra/",))[0]
 
 
-def test_protected_path_globs_match_environment_files() -> None:
-    assert classify._matches_path(".env.production", ".env.*")
-    assert classify._matches_path("services/api/.env.local", "**/.env.*")
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"risk": "medium"},
+        {"proof": Proof(outcome="unproven", detail="no test")},
+        {"review": None},
+        {"review": Review(verdict="reject", reason="No.")},
+    ],
+)
+def test_each_missing_assurance_goes_to_a_person(change):
+    assert len(judge(**change)) == 1
 
 
-def test_a_source_prefix_matches_on_a_path_boundary_not_a_string_prefix() -> None:
-    # `apps/web/apple.ts` is not a change under `apps/web/app`.
-    assert classify._under("apps/web/app/page.tsx", "apps/web/app")
-    assert classify._under("apps/web/app/page.tsx", "apps/web/app/")
-    assert not classify._under("apps/web/apple.ts", "apps/web/app")
-    assert not classify._under("apps/website/page.tsx", "apps/web")
-
-
-def test_a_source_prefix_accepts_the_file_it_names() -> None:
-    assert classify._under("docs/graph.md", "docs/graph.md")
-    assert classify._under("src/touchstone/cli.py", "./src/")
-    assert classify._under("anything.py", ".")
+def test_a_large_change_goes_to_a_person():
+    assert "11 files" in judge(*(f"src/{n}.py" for n in range(11)))[0]
+    big = Candidate(base="0" * 40, patch="--- a/x\n+++ b/x\n" + "+y\n" * 401, paths=("x",))
+    finding = Finding.model_validate(FINDING)
+    [reason] = concerns(finding, big, PROVEN, APPROVED, FileRules(), Limits())
+    assert "401 lines" in reason
