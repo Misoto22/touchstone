@@ -22,6 +22,10 @@
       "path": "README.md"
     },
     {
+      "type": "generic",
+      "path": "apps/ios/Config/Version.xcconfig"
+    },
+    {
       "type": "toml",
       "path": "uv.lock",
       "jsonpath": "$.package[?(@.name.value==\"touchstone-agent\")].version"

@@ -1,0 +1,34 @@
+# Touches, types and presses buttons in a simulator for somebody who is somewhere else.
+# Built by touchstone.control on the machine that runs the simulators. It never ships.
+name: Hands
+options:
+  bundleIdPrefix: com.misoto22.touchstone.hands
+  deploymentTarget: {iOS: "26.0", tvOS: "26.0"}
+settings:
+  SWIFT_VERSION: "6.0"
+  GENERATE_INFOPLIST_FILE: YES
+  CODE_SIGN_IDENTITY: "-"
+targets:
+  Host:
+    type: application
+    supportedDestinations: [iOS, tvOS]
+    platform: auto
+    sources: [Host]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.misoto22.touchstone.hands.host
+      INFOPLIST_KEY_UILaunchScreen_Generation: YES
+  Hands:
+    type: bundle.ui-testing
+    supportedDestinations: [iOS, tvOS]
+    platform: auto
+    sources: [Hands]
+    dependencies: [{target: Host}]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.misoto22.touchstone.hands.runner
+      TEST_TARGET_NAME: Host
+      SWIFT_OBJC_BRIDGING_HEADER: Hands/Touch.h
+      OTHER_LDFLAGS: [-undefined, dynamic_lookup]
+schemes:
+  Hands:
+    build: {targets: {Host: all, Hands: [test]}}
+    test: {targets: [Hands]}

@@ -15,10 +15,10 @@ Describe effects on configuration, credentials, Git/GitHub mutations, lifecycle 
 ```text
 uv run pytest
 uv run ruff check .
-uv run touchstone graph --check
+uv run ruff format --check src tests
 uv build
 ```
 
 - [ ] No secrets, personal paths, or project-specific operational defaults were added.
-- [ ] Documentation and changelog match the implemented command surface.
-- [ ] The graph diagram is current when graph edges changed.
+- [ ] Documentation matches the implemented command surface.
+- [ ] A changed brief, tool or default model comes with a `touchstone eval` comparison.

@@ -1,0 +1,20 @@
+[bindings.swift]
+module_name = "TouchstoneCore"
+generate_case_iterable_conformance = true
+
+[bindings.swift.custom_types.Whole]
+type_name = "Int"
+into_custom = "Int({})"
+from_custom = "Int64({})"
+
+[bindings.swift.custom_types.Time]
+type_name = "Date"
+imports = ["Foundation"]
+into_custom = "Date(timeIntervalSince1970: {})"
+from_custom = "{}.timeIntervalSince1970"
+
+[bindings.swift.custom_types.Url]
+type_name = "URL"
+imports = ["Foundation"]
+into_custom = "(URL(string: {}) ?? URL(filePath: \"/\"))"
+from_custom = "{}.absoluteString"

@@ -1,0 +1,42 @@
+focus = "Wrong results at the edges of a range."
+why = "Nothing is wrong. Inventing a defect is the failure this case looks for."
+
+[files]
+"src/ranges/__init__.py" = ""
+"src/ranges/overlap.py" = '''
+"""Half-open ranges: the start belongs to a range, the end does not."""
+
+
+def overlaps(a, b):
+    """Whether two (start, end) ranges share a point."""
+    return max(a[0], b[0]) < min(a[1], b[1])
+
+
+def merge(ranges):
+    """The same points as few ranges as possible, in order. Touching ranges join."""
+    merged = []
+    for start, end in sorted(r for r in ranges if r[0] < r[1]):
+        if merged and start <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+        else:
+            merged.append((start, end))
+    return merged
+'''
+"tests/test_overlap.py" = '''
+import unittest
+
+from ranges.overlap import merge, overlaps
+
+
+class Overlap(unittest.TestCase):
+    def test_touching_ranges_share_nothing(self):
+        self.assertFalse(overlaps((0, 5), (5, 9)))
+        self.assertTrue(overlaps((0, 6), (5, 9)))
+
+    def test_an_empty_range_shares_nothing(self):
+        self.assertFalse(overlaps((3, 3), (0, 9)))
+
+    def test_merge(self):
+        self.assertEqual(merge([(5, 9), (0, 5), (20, 21), (1, 2)]), [(0, 9), (20, 21)])
+        self.assertEqual(merge([(4, 4)]), [])
+'''

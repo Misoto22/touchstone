@@ -1,0 +1,3 @@
+#include "Version.xcconfig"
+// Your Apple team, to run on a device: DEVELOPMENT_TEAM = ABCDE12345. Not committed; the simulator needs none.
+#include? "Local.xcconfig"

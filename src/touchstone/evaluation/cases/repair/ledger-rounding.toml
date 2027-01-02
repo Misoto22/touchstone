@@ -1,0 +1,60 @@
+focus = "Money amounts that do not add up."
+why = "split() rounds every share, so the shares of 10.00 among three add up to 9.99."
+
+[files]
+"README.md" = '''
+# Ledger
+
+Amounts are whole cents. Shares of a bill always add up to the bill.
+'''
+"src/ledger/__init__.py" = ""
+"src/ledger/split.py" = '''
+"""Splitting a bill."""
+
+
+def split(total_cents, people):
+    """Equal shares in cents, the larger ones first. They add up to the total."""
+    if people < 1:
+        raise ValueError("a bill needs at least one person")
+    share = total_cents // people
+    return [share] * people
+
+
+def owed(shares, paid):
+    """What each person still owes, by position."""
+    return [max(share - amount, 0) for share, amount in zip(shares, paid, strict=True)]
+'''
+"tests/test_split.py" = '''
+import unittest
+
+from ledger.split import owed, split
+
+
+class Split(unittest.TestCase):
+    def test_even_split(self):
+        self.assertEqual(split(900, 3), [300, 300, 300])
+
+    def test_nobody(self):
+        with self.assertRaises(ValueError):
+            split(900, 0)
+
+    def test_overpaying_owes_nothing(self):
+        self.assertEqual(owed([300, 300], [500, 100]), [0, 200])
+'''
+
+[hidden]
+"tests/test_hidden.py" = '''
+import unittest
+
+from ledger.split import split
+
+
+class Hidden(unittest.TestCase):
+    def test_shares_add_up(self):
+        for total in (0, 1, 1000, 1001, 9999):
+            for people in (1, 2, 3, 7):
+                shares = split(total, people)
+                self.assertEqual(sum(shares), total)
+                self.assertEqual(shares, sorted(shares, reverse=True))
+                self.assertLessEqual(max(shares) - min(shares), 1)
+'''

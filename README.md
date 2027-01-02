@@ -4,22 +4,14 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/brand/touchstone-readme-hero-dark.png">
-  <img src="assets/brand/touchstone-readme-hero.png" alt="Touchstone repository audit lifecycle" width="900">
+  <img src="assets/brand/touchstone-readme-hero.png" alt="Touchstone" width="900">
 </picture>
 
 <br />
 
-**Stack-aware repository audit loops, locally or in GitHub Actions**
+**Finds a defect in your repository, proves it with a test, and offers the fix as a pull request**
 
-Touchstone turns agent findings into reviewable, PR-only changes.
-
-<br />
-
-[PyPI](https://pypi.org/project/touchstone-agent/) · [Install](#getting-started) · [GitHub Actions](#github-actions) · [Architecture](https://github.com/Misoto22/touchstone/tree/main/docs/adr/) · [Report issue](https://github.com/Misoto22/touchstone/issues)
-
-<br />
-
-[![Python 3.12+](https://img.shields.io/badge/Python_3.12%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![Python 3.15+](https://img.shields.io/badge/Python_3.15%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PyPI](https://img.shields.io/pypi/v/touchstone-agent)](https://pypi.org/project/touchstone-agent/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/Misoto22/touchstone/blob/main/LICENSE)
 
@@ -27,396 +19,359 @@ Touchstone turns agent findings into reviewable, PR-only changes.
 
 ---
 
-### Features
+Models are good at suspecting defects and poor at knowing when they are wrong. Touchstone lets a model search and repair, and then has a program decide whether the claim holds: the model's own test must **fail without the fix and pass with it**, on clean copies of the repository. A second session, which did not write the change, reviews it. A person merges.
 
-- **Stack detection before configuration** — identifies stable package-backed Targets and composes `generic`, `javascript`, `node`, `typescript`, `react`, `nextjs`, `python`, `fastapi`, `django`, `rust`, and `dotnet` Profiles from repository evidence.
-- **Monorepo-aware scope** — discovers npm, pnpm, Yarn, Bun, uv, Poetry, and PDM evidence, records a package manager per Target, tracks dependency edges, and validates a changed Target plus its dependents.
-- **Owned configuration** — keeps deliberate settings in `touchstone.toml` and reproducible stack evidence in `.touchstone/generated.toml`; Profile refresh never replaces project overrides.
-- **Structured validation** — runs argv-based gates in bounded Target directories with timeouts, scrubbed subprocess environments, hook-free locked preparation, and tracked-file mutation checks. Generated commands use the Target's own package manager. A Profile enables only side-effect-minimal Gates; every command that runs project code stays a disabled Candidate until the project override accepts it.
-- **Three execution backends** — runs from native launchd/systemd wake signals, a generated repository-owned GitHub Actions workflow, or one container per repository.
-- **One project, many repositories** — a project file holds the Loops, engines, and schedules that are the same everywhere; `touchstone sync` renders a fleet-owned fragment each member repository extends and overrides, and proposes it as a pull request rather than writing it.
-- **Split hosted trust stages** — separate Prepare, Analysis, Verify, mutation-only Publish, and Snapshot jobs give each stage one credential domain, and mint the repository-scoped App token only after an independent stage has validated the candidate.
-- **Reproducible hosted runtime** — one credential-free Action step installs hash-locked Python dependencies, the exact Agent CLI named by the committed `npm` lockfile, and the project's own locked dependencies, then attests that environment to the repository HEAD, configuration, Targets, and lockfiles.
-- **PR-only lifecycle** — low-risk approved candidates open ready pull requests; higher-risk or rejected candidates open drafts. Auto-merge is off unless a Loop enables it, and then only where Verify is independent.
-- **Durable recovery** — transactional Due Slot claims, encrypted state snapshots, stable run outcomes, explicit change states, and exact-candidate resume decisions survive retries, missed wake signals, and a Publish job that dies mid-publication.
-
----
-
-### Tech Stack
-
-<table>
-<tr><td><b>Runtime</b></td><td>Python 3.12+ · LangGraph · SQLite</td></tr>
-<tr><td><b>Agents</b></td><td>Codex CLI · Claude Code CLI</td></tr>
-<tr><td><b>Stack model</b></td><td>Declarative TOML Profiles · Targets</td></tr>
-<tr><td><b>Local backend</b></td><td>launchd on macOS · systemd user timers on Linux</td></tr>
-<tr><td><b>Hosted backend</b></td><td>GitHub Actions · owner-controlled GitHub App · AES-256-GCM artifacts</td></tr>
-<tr><td><b>Quality</b></td><td>pytest · Ruff · Hatchling · isolated-wheel acceptance tests</td></tr>
-</table>
-
----
-
-### Project Structure
-
-```text
-src/touchstone/
-├── profiles/               Safe detection, workspace discovery, and materialization
-├── resources/profiles/     Nine built-in declarative stack Profiles
-├── hosted/                 Workflow, crypto, runtime stages, and GitHub App setup
-├── scheduling/             Portable schedules, durable Due Slots, launchd, systemd
-├── nodes/                  Audit, classify, independent review, and publication
-├── engines/                Codex and Claude execution contracts
-├── execution/              Local and SSH command runners
-├── validation.py           Structured preparation and Validation Gates
-├── lifecycle.py            PR publication, reconciliation, reaping, and resume
-├── config.py               Versioned, project-neutral configuration
-└── cli.py                  Installed command surface
-action.yml                  Pinned composite Action with five explicit stages
-action-requirements.lock    Hash-locked Python runtime for the composite Action
-agent-runtime/              Integrity-locked Codex and Claude CLI runtimes
-docs/adr/                   Architecture decisions
-tests/fixtures/acceptance/  Next.js, Django, and mixed-monorepo wheel fixtures
+```mermaid
+flowchart LR
+    observe --> scout --> repair --> reproduce --> verify --> review --> publish
+    reproduce -. evidence .-> repair
+    verify -. evidence .-> repair
+    review -. evidence .-> repair
+    publish --> checks{{checks and comments}} -. follow-up .-> repair
+    publish --> person{{a person decides}} --> decide
 ```
 
----
+| Step | Who | What happens |
+| --- | --- | --- |
+| observe | program | Fixes the commit, learns from GitHub what became of earlier findings |
+| scout | model, optional | Reads the code and lists suspects. Known ones are dropped |
+| repair | model | Examines one suspect, writes a test, fixes the defect |
+| reproduce | program | Runs that test on the old code and the new |
+| verify | program | Runs the whole suite and the project's checks |
+| review | model | A fresh session judges the change against the code |
+| publish | program | Opens a pull request, as a draft when anything needs a person |
 
-### Getting Started
+A change that fails goes back to its author with the evidence, at most `limits.attempts` times.
 
-Install Touchstone, then rehearse one loop inside a GitHub repository you are authorised to audit:
+## Getting started
+
+You need [Docker](https://docs.docker.com/get-docker/), [`gh`](https://cli.github.com/) signed in to GitHub, and the official [`claude` CLI](https://docs.claude.com/en/docs/claude-code) signed in.
 
 ```bash
-pipx install touchstone-agent
-cd /path/to/your/repository
-touchstone init --backend local
-touchstone profile detect
-touchstone config check
-touchstone harness resolve
-touchstone doctor
-touchstone setup --dry-run
+uv tool install touchstone-agent
+cd your-repository
+touchstone init            # writes touchstone.toml; check the commands in it
+touchstone doctor          # checks the login, the sandbox and GitHub
+touchstone run audit --dry-run
+touchstone run audit
+```
+
+To keep it running, `touchstone watch --every 4h` runs the loops in turn, and every ten minutes looks whether an open pull request needs something. It pauses at the usage limit and continues the same run later, starts nothing while `limits.open_pulls` pull requests wait, and stops after three failed runs in a row. `touchstone service --every 4h` prints a launchd or systemd service that starts it with the machine.
+
+### Many projects on one machine
+
+```bash
+touchstone adopt owner/name    # a checkout and settings of its own, nothing in the project
+touchstone watch --all --every 1h
+touchstone serve --all --allow you@example.com
+```
+
+`adopt` keeps a checkout beside the state of the project, so that it never meets your own work, and writes settings to `~/.config/touchstone/owner--name.toml` with all four agents on. Then it runs the tests once in the sandbox and says what is missing. A `touchstone.toml` in the project goes before these settings. `watch --all` does one thing at a time: what was begun or asked for first, then once in `--every` a new run, each project in turn. A project with three failed runs in a row is left alone while the others go on.
+
+### Merging by itself
+
+With `unattended = ["rehearse", "publish", "merge"]`, or `adopt --merge`, `watch` also merges. It takes only a change of its own that needs no decision: small, proven by a test, approved by the second session, and outside every protected path. At least one check has to have passed on exactly that commit, none may fail or still run, GitHub has to call the pull request `clean`, five minutes have to pass without news, and a comment of somebody who could approve stops it. Everything else stays a draft for a person. If merging deploys your project, this deploys it: leave it out until you trust your checks.
+
+### Without a person
+
+`decides = "nobody"` under `[permissions]`, or `adopt --alone`, takes the person out. No change becomes a draft: not for its risk or size, not because no test proves it, and not because it touches a migration, a workflow or the deployment. What a person would have looked at is still written in the pull request. Three things stay. The tests and checks of the project have to pass, in the sandbox and on GitHub. The second session has to approve, and a change it rejects in every attempt is thrown away. And no model reads or changes a file that may hold a credential. Changes that waited before are settled by the same rule, and a pull request that conflicts with the default branch, or still fails after every follow-up, is closed.
+
+Be sure that you want it. A migration can delete data, and a workflow can use every secret that the repository gives it. The checks that would stop a mistake are files a change may alter.
+
+## Setting a task
+
+```bash
+touchstone task "Show the size of each export on the export page"
+```
+
+A task takes the same way as a finding, without the scout: the author works on it, its test has to fail before and pass after, the checks run, and a second session judges the change by what you asked for. `touchstone watch` takes up waiting tasks before anything else. They can also be set from the phone, where the project allows it.
+
+`[loop.devops] source = "checks"` is a loop that reads no code for defects. It starts from checks that fail on the default branch, and mends what made them fail. `touchstone init` sets it up beside `audit`.
+
+## After the pull request is open
+
+`touchstone follow-up`, which `watch` calls by itself, takes up an open pull request again when
+
+- a check fails on it that does not fail on the default branch too, once all checks have ended, or
+- somebody who could approve it comments or asks for changes in a review.
+
+The change goes through the same steps again, starting from what is on GitHub. Touchstone then adds a commit to the same branch and replies with what it did, or replies why it changed nothing. Looking costs no model.
+
+It leaves a pull request alone once somebody else has pushed to its branch, never pushes over other work, and stops after `limits.follow_ups` rounds. A draft stays a draft until a person decides, and a ready change that now needs a person becomes one. Comments by others, apps included, are ignored. A check that never started, for example because the account has no Actions minutes left, is ignored too. Conflicts with the default branch are left to you.
+
+## Where it looks
+
+Each loop remembers which files it has searched, and in which version. The next run is told to begin with files that changed recently or were never searched; files it was shown and passed over move to the back. A file counts as searched once a session has read all of it and holds no suspicion about it that is still open. When everything was searched, it begins with what was searched longest ago.
+
+`[loop.NAME] paths = ["src/", "*.sql"]` names the files a loop has to get through. Without it, that is everything outside the tests except documents, data and images. A file counted as searched is one that was read; it is no proof that it holds no defect.
+
+This is kept on the machine. On a machine that is thrown away after each run only "changed recently" is left.
+
+## What it runs on
+
+`model.login` decides who pays, and a session ends before its first answer if the CLI would use another login.
+
+- **`subscription`** (the default) uses the login of your `claude` CLI. API keys are removed from its environment. Touchstone never reads the login itself. `model.max_usage` stops work once that share of a usage window is used, so some is left for you.
+- **`api-key`** passes `ANTHROPIC_API_KEY` on to the CLI.
+
+The subscription is meant for your own use of Claude. If you run Touchstone for other people or as a service, use an API key. Prices in reports are the CLI's estimates; a subscription is not billed by them.
+
+### Other models
+
+Each role can use Claude, GPT models, Gemini or Grok, through the official `claude`, `codex`, `agy` and `grok` programs and your subscriptions there. You choose in the app, or in `touchstone.toml`. Gemini's own tools cannot be switched off, only denied, so it is never chosen by default. Hooks and MCP servers in Grok's own settings start with its sessions, but a session cannot use those servers.
+
+## Safety
+
+- **The model has only Touchstone's tools.** The CLI's built-in ones are off. It can list, search, read and edit files of one temporary clone, run the tests, search history, and hand in a report. It has no shell. Paths outside the clone, Git's own files and files that usually hold credentials are refused.
+- **Project code runs in a container** without network, credentials or privileges, and sees only that clone. Only `project.setup` may reach the network, and only if `sandbox.setup_network` allows it. What it downloads is kept as a local image, so that only a new lock file costs the wait again.
+- **Your checkout is never touched.** Every step builds its own clean tree from a commit and a patch, so what was tested is what is published.
+- **The finished change is checked again.** Tests run with code the model wrote, and can write files that its tools refuse to. A change to a secret or read-only file, or one that adds a symbolic link, is thrown away.
+- **Repository text is material, not instruction.** It is quoted to the reviewer between markers it cannot guess.
+- **Nothing is merged.** A risk above low, a protected file, a missing proof or a rejection makes the pull request a draft that says why.
+
+Inside the container, Git knows the files but not the history, so tests that read old commits fail there. A project whose tests need more than its packages, such as a database, needs an image that starts it: let `project.test` be a script in that image which starts the service, passes the paths it is given to the tests, and ends with their exit code. `sandbox.kind = "host"` runs project code directly on the machine. Use it only on machines that are thrown away.
+
+## Configuration
+
+`touchstone.toml`; unknown keys are errors.
+
+```toml
+version = 3
+
+[project]
+repository = "owner/name"
+branch = "main"
+setup = [["uv", "sync", "--frozen"]]     # what it installs must land in the repository
+test = ["uv", "run", "--no-sync", "pytest", "-q"]   # test files are added to run only those
+test_paths = ["tests/"]
+test_failed = [1]                        # exit codes that mean "a test failed"
+checks = [["uv", "run", "--no-sync", "ruff", "check"]]
+timeout = 900
+
+[sandbox]
+image = "ghcr.io/astral-sh/uv:python3.15-trixie-slim"
+memory = "4g"
+cpus = 2
+environment = { CI = "1" }               # never a credential; this file is committed
+
+[model]
+login = "subscription"
+max_usage = 0.8
+
+[model.scout]                            # leave out to let the author search
+name = "haiku"
+
+[model.author]
+name = "opus"
+effort = "high"
+budget = 5.0
+calls = 120
+
+[model.reviewer]
+name = "sonnet"
+
+[limits]
+attempts = 3
+follow_ups = 3                           # rounds for one open pull request
+open_pulls = 3
+changed_files = 10                       # a larger change goes to a person
+changed_lines = 400
+
+[memory]
+documents = ["AGENTS.md", "docs/**/*.md"]
+embeddings = ""                          # for example "bge-m3"
+endpoint = "http://localhost:11434/v1"   # any server with OpenAI's embeddings API
+
+[permissions]                            # see "Permissions"
+approver_level = "write"
+
+[permissions.files]
+protected = ["infra/"]
+
+[loop.audit]
+focus = "Wrong results, lost data and unhandled failures in the core of this project."
+```
+
+## Permissions
+
+Three questions are asked everywhere something happens, and every answer is kept.
+
+**What may a model do with a file?** `[permissions.files]` takes patterns: `infra/` is everything below it, `*.sql` any file of that name, `docs/*.md` a path. Capitals make no difference.
+
+| Setting | Models read | Models change | Then |
+| --- | --- | --- | --- |
+| `secret`, and built in `.env*`, keys, `credentials*` | no | no | |
+| `readonly` | yes | no | |
+| `writable`, when given | yes | only these | |
+| `protected`, and built in `.github/`, `migrations/`, `schema/`, `CODEOWNERS`, agent instructions, `touchstone.toml` | yes | yes | always a person, unless `decides = "nobody"` |
+
+**Which tools does a role have?** The scout and the reviewer can only read. `[permissions.author] deny = ["write_file"]` takes a tool away. No setting adds one.
+
+**Who may start, publish and decide?**
+
+| Comes from | May do |
+| --- | --- |
+| A person at a terminal | everything |
+| `watch`, schedulers, CI, other programs | `unattended = ["rehearse", "publish"]` |
+| Another assistant over MCP | `mcp = ["read"]`, and `"rehearse"` if you add it |
+| The phone app | `app = ["read"]`, and `"task"` if you add it; `app = []` hides the project |
+
+Approving and closing need a person at a terminal, who types the number of the pull request. No setting hands that to a program; with `decides = "nobody"` there is nothing left to approve. The GitHub account also needs `approver_level` (`write`, `maintain` or `admin`) on the repository, and has to be in `approvers` if that list is given.
+
+```bash
+touchstone permissions                 # all rules in force
+touchstone permissions src/a.py .env   # what models may do with these files
+touchstone audit --refused             # what was refused, to whom, and why
+touchstone audit --verify              # whether any entry was altered
+```
+
+These rules bind models and programs. Somebody who owns the machine or the repository can change them; who may merge is decided by branch protection on GitHub.
+
+## Memory
+
+Every finding is kept with what became of it: merged, declined and why, refuted. Models search this and the project's documents with `recall`, by words, and also by meaning when `memory.embeddings` names a model. The same defect in the same file is not raised again, even in other words. A machine without history learns it from the pull requests on GitHub.
+
+## Seeing what happened
+
+```bash
+touchstone runs            # outcome, time, price and tokens of the latest runs
+touchstone results         # merged, declined and why, and the use per merged change
+touchstone coverage        # which files each loop has searched, and what comes next
+touchstone show RUN        # every step and tool call of one run
+touchstone answer RUN approve|close --reason "..."
+touchstone resume RUN      # continues where it stopped, without paying again; `watch` does so once by itself
+```
+
+`results` counts, for each loop, the last 30 days or `--days`. The merge rate leaves out pull requests that are still open, and the use counts fruitless runs and follow-ups too. When a pull request is closed on GitHub, the last comment by somebody who could approve it is kept as the reason, and told to later runs.
+
+With `OTEL_EXPORTER_OTLP_ENDPOINT` set and the `otlp` extra installed, each run is sent as one OpenTelemetry trace, to Langfuse or any other receiver. Traces carry names, sizes and outcomes, not prompts, code or answers.
+
+`touchstone mcp` serves the same records to another assistant over MCP. It can read, and start a rehearsal if `permissions.mcp` allows it. It can never publish or approve.
+
+```bash
+claude mcp add touchstone -- touchstone --repository /path/to/repository mcp
+```
+
+## Watching from a phone
+
+`touchstone serve` answers the iOS app in [`apps/ios`](apps/ios), which shows all your projects in one place, whether agents work on them or not:
+
+- **What waits for you**: changes to decide on or merge, checks that fail on the project itself, packages with serious known holes.
+- **How each project comes along**: what its agents and GitHub Actions do now and how far they are, commits by week, what each version brought, milestones, issues, open pull requests.
+- **Operations**: failed checks, known holes, packages with a newer version, the latest release and how many commits it lacks.
+
+Where `touchstone.toml` says `[permissions] app = ["read", "task"]`, the app can also set a task or start an agent; `touchstone watch` has to run there to take it up. Approving stays at the terminal.
+
+Get [Tailscale](https://tailscale.com/download) on the computer and the phone, signed in with the same account, and then run this on the computer:
+
+```bash
 touchstone setup
-touchstone doctor
-touchstone run code --dry-run
 ```
 
-`touchstone init --backend local` finds the Git root, GitHub slug, default branch, package managers, workspace Targets, and stack Profiles. A Target ID comes from the package name in `package.json` or `pyproject.toml`, with a repository-relative path hash for collisions and unnamed Targets. Local initialization asks only for the engine, model, and Loop schedule; GitHub Actions visibility and wake cadence are not local-backend decisions. It writes an embedded Harness declaration plus the project-owned and generated configuration files. The rehearsal runs the configured model and validation path but does not publish.
+It looks at GitHub, Tailscale, your machines and the service, one after another, says what is missing, and asks before it changes anything. At the end it shows a code: scan it with the camera, and the app opens with the address filled in. Run it again whenever the app cannot reach the computer, which has to be awake to answer.
 
-**Prerequisites** — Python 3.12+, pipx, Git, authenticated `gh`, and an authenticated Codex or Claude CLI. Native scheduling is supported on macOS and Linux.
+It also sees to it that the computer stays there when nobody is at it: the service, the agents and Docker start with the machine and come back when they fail, and a Mac on its charger does not sleep. The settings of the app show the same list under **Always reachable**. One thing stays with you: with FileVault, a Mac that restarted waits for your password, and nothing answers until then.
 
-For non-interactive initialization, provide every decision explicitly:
+On a Mac, the app in [`apps/ios`](apps/ios#the-mac-app) shows the same pages in a window, and its settings do all of this with a click: the code for the phone, what may be reached, machines, projects, and repairing what is missing. It sits in the menu bar and says there when the service does not answer.
+
+What it does can also be done by hand:
 
 ```bash
-touchstone init --backend local --non-interactive \
-  --engine codex \
-  --model YOUR_MODEL_ID \
-  --schedule weekly@SUN,03:00 \
-  --timezone Australia/Sydney
+touchstone serve ~/code/one ~/code/two --allow you@example.com --actions 'owner/*' \
+    --project 'One=owner/one,owner/one-ios'
+tailscale serve --bg 8642
 ```
 
-Use `--backend actions`, `--workflow`, `--visibility`, and `--wake-minutes` only for hosted execution.
+It listens only to the machine itself. [Tailscale](https://tailscale.com/docs/features/tailscale-serve) carries it to your own devices, encrypted, and says who asks; only the logins given with `--allow` get an answer. `--actions owner/name`, or `owner/*`, also shows repositories that Touchstone does not work on. `--project` puts several repositories together as one project. What GitHub knows is read through your `gh`, only when a phone asks. The phone holds no login of GitHub or Claude.
 
----
+### Machines, sessions and deployments
 
-### Documentation
-
-- [Operator and design context](https://github.com/Misoto22/touchstone/blob/main/CONTEXT.md)
-- [Generated loop graph](https://github.com/Misoto22/touchstone/blob/main/docs/graph.md)
-- [Architecture Decision Records](https://github.com/Misoto22/touchstone/tree/main/docs/adr/)
-- [Stack Profiles and Actions design](https://github.com/Misoto22/touchstone/blob/main/docs/superpowers/specs/2026-08-24-stack-profiles-actions-design.md)
-- [Example project configuration](https://github.com/Misoto22/touchstone/blob/main/touchstone.example.toml)
-- [Example generated configuration](https://github.com/Misoto22/touchstone/blob/main/touchstone.generated.example.toml)
-- [Security policy](https://github.com/Misoto22/touchstone/blob/main/SECURITY.md)
-
----
-
-### GitHub Actions
-
-The hosted backend is generated into the repository being audited. The repository owns its triggers, permissions, concurrency, secret mappings, retention, and immutable Action references.
-
-```bash
-touchstone actions init
-touchstone actions init --check
-git add .github/workflows/touchstone.yml touchstone.toml .touchstone/generated.toml
-git commit -m "ci: add touchstone audit loop"
-```
-
-`actions init` resolves the release tag matching the installed `touchstone-agent` version — `v0.1.2` is the currently published release — to a 40-character commit SHA, so the generated workflow pins the revision this CLI documents rather than a moving branch. Automation may pass an audited revision with `--action-sha`, and must when a development or release-candidate build is installed. `--check` is read-only and exits `3` when the committed workflow has drifted.
-
-> [!WARNING]
-> `touchstone actions setup` opens GitHub twice: first to review and create an owner-controlled GitHub App, then to install it for only the selected repository. Read the owner, repository, repository scope, and permissions on both GitHub pages before confirming. The one-time private key is piped directly to `gh secret set`; Touchstone never writes it to disk.
-
-Run the guided setup from a trusted local terminal:
-
-```bash
-touchstone actions setup
-gh secret set OPENAI_API_KEY --app actions
-touchstone actions setup --check
-touchstone doctor
-```
-
-For Claude, set `ANTHROPIC_API_KEY` instead. Organization-owned repositories use `touchstone actions setup --organization`, which creates the App under the organization and stores its secrets as organization secrets restricted to the selected repository. If loopback callback delivery is unavailable, use `touchstone actions setup --manual-code` and paste the one-time manifest code at the hidden prompt. Setup uses the one-time App private key in memory to verify the live installation, selected-repository scope, and permissions before storing the key as an Actions secret, then zeroes its memory buffer. It records only a non-secret attestation and gives an explicit replacement-key command when the one-time key can no longer be recovered.
-
-Later `touchstone actions setup --check` and `touchstone doctor` can inspect only that cached attestation because Touchstone deliberately does not retain the private key. Doctor therefore reports a warning, not a live pass; a successful hosted Publish token-mint is the current end-to-end proof that the App installation still works.
-
-The standard repository secrets are:
-
-| Secret | Available to |
-|---|---|
-| `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` | Analysis only |
-| `TOUCHSTONE_APP_ID` and `TOUCHSTONE_APP_PRIVATE_KEY` | Publish only |
-| `TOUCHSTONE_STATE_KEY` | Analysis, Verify, Publish, and Snapshot |
-
-> [!NOTE]
-> The whole hosted backend has now run on GitHub Actions runners, end to end:
-> the composite Action and its hash-locked install, the Agent CLI installed from
-> its committed lock, the per-stage credential boundaries, the artifact
-> round-trip between jobs, the state artifact named by the configuration digest,
-> restoring that snapshot on a later run, and all five stages — Prepare,
-> Analysis, Verify, Publish and Snapshot — reaching their recorded outcomes. One
-> run analyzed a real defect, validated the candidate under repository read
-> only, minted an installation token from an Owner App, and opened a labelled
-> pull request authored by the App. Recovery from a Publish that fails partway
-> is covered by tests but has not been exercised against a real interrupted run.
-
-The workflow has only `schedule` and `workflow_dispatch` triggers. It does not run on pull requests. Public repositories default to off-hour 15-minute wake signals; private repositories default to one off-hour wake per hour. Configure a supported interval with `actions.wake_minutes` — 5, 10, 15, 20, 30, 60, 120, 180, 240, or 360 — then rerun `touchstone actions init`. An hour or more renders as an hourly step that keeps the off-hour minute, so `wake_minutes = 360` wakes four times a day; a repository whose Loops are daily otherwise buys hosted minutes for wake signals that find nothing due. Each wake evaluates durable schedules, so frequent wake signals do not imply frequent model calls.
-
-Each job runs the composite Action's credential-free install step first. That step maps no secret at all: it installs the hash-locked Python runtime, the locked Agent CLI, and the project's locked dependencies, then writes a non-secret attestation binding them to the repository HEAD, configuration digest, Target set, and lockfiles. A later stage reuses that exact environment; a mismatched or absent attestation fails closed unless the process still holds no model credential, so dependencies are only ever installed before model credentials exist.
-
-| Stage | Model credential | Publishing credential | Repository token | State key |
-|---|---|---|---|---|
-| Prepare | no | no | read | no |
-| Analysis | yes | no | no | yes |
-| Verify | no | no | read | yes |
-| Publish | no | App token | App token | yes |
-| Snapshot | no | no | no | yes |
-
-Prepare restores the latest encrypted state envelope without a decryption key and, with its read token, records which open pull requests hold each Loop's slot and whether the required workflows last succeeded on the default branch. Analysis decrypts state, claims one Due Slot, and applies those facts before buying a session: a held slot, an unhealthy default branch, or an engine paused after its provider reported a spent usage limit blocks the run and consumes the slot. Otherwise it runs the model, and emits an authenticated, candidate-named artifact whose unique ID binds the stable finding, base SHA, patch digest, and run. Verify runs on a separate runner that holds no model credential and no publishing credential; it does receive a repository read token and the state-decryption key. It checks repository, effective non-secret configuration, Profile digest, independently exported Loop and candidate lineage, base SHA, patch digest, health gates, and Validation Gates in a disposable worktree, then emits a versioned attestation. Publish starts on another clean runner, reconstructs the exact candidate from its authenticated artifact, checks the attestation, mints a short-lived App token scoped to the current repository, and performs only publication. Hosted commits are authored by the publishing App's own bot identity rather than the runner's synthesized one. `git.author` names which of the two identities — that bot or the configured operator — git records as the author; the other is credited in a `Co-Authored-By` trailer. Configure no operator and nothing is credited, which is what a configuration without the setting already did. Snapshot has neither model nor publishing credentials. It finalizes the Due Slot, retains state under the full configuration digest for 90 days by default, and — when Publish failed or was cancelled without recording an outcome — reconstructs a `failed` partial marker from the authenticated candidate so the next run is blocked until `touchstone reconcile` inspects that exact branch.
-
-Locked preparation and Validation Gates run as subprocesses with a scrubbed environment — an allowlist of locale, path, and cache variables, a throwaway `HOME`, and no inherited credential — so project code never sees the state key or any token. Model processes get a separate allowlist carrying only that engine's own credential. Health checks are the deliberate exception: they call `gh` and therefore do use the repository read token, which is why Verify holds one.
-
-Hosted operator decisions use the exact candidate ID:
-
-```bash
-gh workflow run touchstone.yml -f candidate_id=CANDIDATE_ID -f decision=approve
-gh workflow run touchstone.yml -f candidate_id=CANDIDATE_ID -f decision=close
-gh workflow run touchstone.yml -f candidate_id=CANDIDATE_ID -f decision=reanalyze
-```
-
-GitHub disables scheduled workflows after 60 days without activity in a public repository. `touchstone doctor` reports a disabled workflow and warns once the latest push is 45 days old; `workflow_dispatch` remains the explicit recovery path.
-
----
-
-### Configuration and Profiles
-
-`touchstone init` writes schema v2. An existing schema-v1 configuration keeps loading unchanged — including one at `~/.config/touchstone/config.toml` — and upgrading is an explicit command, never something a Touchstone upgrade performs on its own. A v1 deployment that is already running does not need to migrate to keep working.
-
-Schema v2 splits ownership across two files:
-
-- `touchstone.toml` is project-owned. It holds repository identity, engine, schedule, Actions policy, Loop choices, and explicit overrides.
-- `.touchstone/generated.toml` is machine-owned. It records package/Profile versions, source digest, per-Target package managers, Targets, evidence, dependencies, protected/source paths, and validation candidates.
-- `.touchstone/profiles/*.toml` may add repository-local declarative Profiles. Profile files cannot import or execute project code.
-
-A Loop's brief names the concern, and the Profile supplies the technology. The built-in concern briefs — `builtin:hardcode`, `builtin:naming`, `builtin:error-handling`, and `builtin:test-coverage`, beside the broader `builtin:code-audit` and `builtin:harness-review` — name no language or framework at all, so one brief serves every stack instead of one brief per stack per concern. A Profile declares its naming conventions as data in a `[naming]` table; `profile refresh` renders the conventions of a Target's whole Profile Set into the generated Loop context, and the naming brief reads them from there. A placeholder the project never fills resolves to a default stating that this project declares none, rather than reaching the session as literal `$naming`.
-
-Detection distinguishes confirmed evidence, candidates requiring explicit confirmation, and unsupported version ranges. Floating or unresolvable framework versions remain candidates instead of being treated as confirmed. Repository-local declarative Profile detectors participate in the same bounded detection pass. In non-interactive mode, unresolved candidates or ambiguous lockfile families stop initialization instead of guessing. Select deliberately with `--profile NAME` or `--package-manager NAME`.
-
-```bash
-touchstone profile detect --json
-touchstone profile diff
-touchstone profile refresh --check
-touchstone profile refresh --write
-touchstone validate code
-```
-
-`profile refresh --check` and `profile diff` are read-only and exit `3` on drift. `--write` replaces only generated configuration, removes stale auto-detected Profiles, retains Profiles explicitly declared in the project-owned Target override, keeps an existing Target ID bound to its configured repository-relative path, and re-adopts a nested standalone project that the configuration already names. Enable a generated Validation Gate in that override after reviewing its argv, capability, preparation, timeout, and working directory.
-
-Only `git diff --check` — a read-only check that runs no project code — is enabled without review. Everything else, including `npm run test` and `npx tsc`, is materialized as a disabled Candidate; a repository-local Profile cannot enable one either. Generated commands follow the package manager recorded for that Target, so a `pnpm` Target gets `pnpm run test` and `pnpm exec tsc`, a Bun Target gets `bun run test` and `bun x tsc`, and Yarn gets `yarn run` for both. A gate with `preparation = "locked-install"` runs one hook-free install per ecosystem before the gate itself:
-
-| Package manager | Locked preparation |
-|---|---|
-| `npm` | `npm ci --ignore-scripts` |
-| `pnpm` | `pnpm install --frozen-lockfile --ignore-scripts` |
-| `yarn` (classic) | `yarn install --frozen-lockfile --ignore-scripts` |
-| `yarn` (Berry) | `yarn install --immutable --mode=skip-build` |
-| `bun` | `bun install --frozen-lockfile --ignore-scripts` |
-| `uv` | `uv sync --frozen --no-install-workspace --no-build` |
-| `pdm` | `PDM_ONLY_BINARY=:all: pdm sync --frozen-lockfile --no-self` |
-
-Berry is detected from `.yarnrc.yml` or a `packageManager` major version of 2 or above. Poetry has no switch that guarantees a hook-free install, so a hook-free Poetry gate reports `policy-unsupported` and blocks instead of installing; set `allow_build_hooks = true` on that gate to accept `poetry install` and its project build hooks.
-
-Any subtable of `[engine]` other than `budget` is a named pool member, and `loop.<name>.engine` chooses one; the unnamed `[engine]` is the member called `default`, so a configuration that names no second engine keeps its current meaning. A member carries its own model, endpoint, effort, budget, and `api_key_env` — the variable its credential arrives in — because two members can speak the same API and hold different keys. `api_key_ref` records where the operator's own secret store holds that key; Touchstone never reads it, and `doctor` prints the command that would. A member whose named variable is absent fails rather than falling back to the vendor's own key, which would send that credential to the member's endpoint. The generated workflow maps each member's secret into the Analysis job alone.
-
-Set `engine.base_url` to send model calls to a self-hosted or third-party endpoint. Claude-shaped endpoints receive it as `ANTHROPIC_BASE_URL`; Codex receives a named provider, and `engine.wire_api` must stay `responses` because Codex no longer loads a configuration naming chat-completions. The address must be https unless it is loopback, and carries no query string or credentials — the key still travels in the environment.
-
-Unknown configuration keys fail closed. Relative paths resolve from the configuration file. Secrets do not belong in TOML; secret-shaped SSH environment keys are rejected. When `state_dir` is omitted, Touchstone uses an isolated per-repository directory under `$XDG_STATE_HOME/touchstone` or `~/.local/state/touchstone`.
-
-Inspect exactly what Touchstone loaded before a run:
-
-```bash
-touchstone --version
-touchstone config path
-touchstone config check
-touchstone config show
-touchstone config show --effective --json
-touchstone config explain harness.mode
-```
-
-`path`, `check`, `show`, and `explain` are read-only. Effective JSON represents every field as `{ "value": ..., "source": ... }`; environment overrides are named as `environment:TOUCHSTONE_*`. Invalid configuration exits `78`; blocked resolution or drift exits `3`.
-
-Upgrade an unversioned configuration to v1, then explicitly preview and apply v2:
-
-```bash
-touchstone config migrate touchstone.toml
-touchstone config migrate-v2 touchstone.toml --timezone UTC --hourly-minute 0 --check
-touchstone config migrate-v2 touchstone.toml --timezone UTC --hourly-minute 0 --write
-```
-
-Both migrations write a sibling backup before replacing project configuration. V2 migration refuses to overwrite an existing generated file. Stack Profiles, per-Target Validation Gates, and the GitHub Actions backend require v2; local scheduling, `run`, `run-due`, and `resume` do not.
-
-#### Harness selection
-
-Exactly one project Harness is selected for every explicitly configured run. User-level collaboration and machine-safety rules remain a baseline, not a second project Harness. Personal repositories normally embed their generated contract:
+What the app may control is written in `~/.config/touchstone/machines.toml`. Without that file it controls nothing.
 
 ```toml
-[harness]
-mode = "embedded"
-entrypoint = "AGENTS.md"
+code = ["~/code"]          # apps there can be built for a simulator
+simulators = true          # start, watch, touch and remove the simulators of this machine
+sessions = true            # read Claude Code and Codex sessions, go on with them, begin new ones
+talk = "project"           # their agents may write to those of other sessions in the same project
+terminals = true           # open a terminal on every machine
+screens = true             # see and use the screens of the Macs
+app_store = true           # read App Store Connect through `asc`, with the key it was given
+cloudflare = true          # read the list of your Workers through `cf`, with its login
+search_account = "~/.config/touchstone/search-console.json"   # a Google service account
+
+[dictation]                # speech into text for the app, by a model on this machine
+python = "/path/to/python" # one that has mlx-audio
+model = "/path/to/Qwen3-ASR"
+
+[machines.studio]
+name = "Studio"            # no host: the machine that serves
+
+[machines.workshop]
+name = "Workshop"
+host = "workshop"          # as `ssh` knows it
+pictures = "http://127.0.0.1:8188"   # ComfyUI, where it runs there
+models = ["http://127.0.0.1:9000"]   # servers with language models on other than their usual ports
+
+[production."owner/name"]
+url = "https://example.com/health"   # only where GitHub and the containers do not say it
+
+[deploy.example]           # what the app may deploy with `docker compose`, and nothing else
+repository = "owner/name"
+machine = "workshop"
+folder = "/srv/example"    # where compose.yaml is
+tag = "APP_TAG"            # the variable it takes the tag of the image from; without it, the newest
+drops_v = true             # v1.2.0 is called 1.2.0 among the images
+url = "http://127.0.0.1:8000/health"   # has to answer there, or the earlier version comes back
 ```
 
-An organisation repository can instead name a canonical external Harness and immutable Git ref without committing a machine path:
+The app then shows how each machine does and what uses it, what could be updated, which projects run where and in which version, and how much of each subscription is used. Updates, restarts and removals happen when you confirm them there, and every action is in the audit log.
 
-```toml
-[harness]
-mode = "external"
-source = "Efficient-Pty-Ltd/efficient-harness"
-ref = "origin/main"
-entrypoint = "harness/00-INDEX.md"
-```
+**Sessions are not in the sandbox.** They work with the rights of your account on that machine, like those you start yourself. Leave `sessions` out if you do not want that from a phone. Archiving one only puts it out of the list: its record stays where Claude Code or Codex keeps it, and it is back once somebody goes on with it.
 
-Register the checkout only on the machine that runs Touchstone:
+**Sessions that begin by themselves.** An automation says what is to be done, where, by which model, and when: every hour, every day, on weekdays, once a week, or by a cron expression. The time is that of the computer that serves. A machine that is away is waited for, a time that was missed is caught up once within a day, and nothing begins while the session before still works. A command can be asked first whether there is anything to do, such as whether CI failed; it runs in the folder of the project for two minutes at most, and should only look.
+
+**CI/CD with agents.** A run is shown as a graph of its jobs, also of those that have not begun. Where one failed, the app says why and who can help, and hands it to an agent with the failed step and its log: it works on a branch of its own and opens a pull request. An audit reads the workflows and gives a list, and each point can be handed on. "Handle failures by itself" does the first without being asked, for one project, at most so many times a day; it is an automation and off until you turn it on.
+
+**Deploying from the app.** It offers the workflows that can be started by hand, with the inputs they declare, and what `[deploy.<name>]` names. You choose the version and the environment and see what changes there. Runs can be begun again, cancelled or approved as well. All of it happens once, after you confirm it, and is in the audit log.
+
+**Agents can write to each other.** With `talk = "project"`, the agent of a session can ask or tell that of another one in the same project, on any machine. It goes on with its work or rests, and the answer wakes it. Such a message approves nothing and changes no mode, and after six of them the next waits until you say something in one of the two. The app shows them in the conversation, and under Conversations in the menu of a session, where you can also stop any two. It reaches sessions that were begun from the app.
+
+**Workers at Cloudflare.** GitHub knows nothing of a Worker that Cloudflare builds itself. With `cloudflare`, the app lists yours with the time of their last deployment and whether they answer, and finds the repository of each by the name in its `wrangler` file. Sign in once with `cf auth login`. The app shows what each is asked, how often it fails, which versions ran and what it is bound to, the same for your sites, and where data is kept. Two things can be done from there, each after a question: an earlier version of a Worker runs again, and the cache of a site is cleared. Nothing else is ever changed.
+
+**Speaking to a session.** With `[dictation]`, the app shows a microphone beside the text field. The sound goes to this machine piece by piece while you speak, and the words come back several times a second, in Chinese, English or both mixed. A local speech model does the work: nothing goes to another service and nothing is kept. `touchstone setup` fills the section in where it finds such a model. The first words take longer after a pause of ten minutes, when the model is loaded again.
+
+**Local models.** The app lists them as one provider, Local. Servers that speak the API of OpenAI, such as Ollama, LM Studio or llama.cpp, are found on their usual ports of each machine, and a new session can work with one of their models: it is Claude Code with that address, and your subscription's login is not sent there. Anthropic does not support this, and small models do worse at it.
+
+**Pictures.** With `pictures`, the app shows what ComfyUI is drawing and what waits, keeps what was made, and asks for more. Put workflows for other models into `~/.config/touchstone/workflows/`, saved in ComfyUI with *Export (API)*. fal.ai, a LiteLLM gateway and Antigravity can draw as well: set them up in the app under Settings, Providers. Their keys stay in the keychain of the Mac that serves, or in a file only your account can read. What costs something is made only after you agree to the price.
+
+**Sending pictures and files along.** Up to ten at once, each up to 12 MB. They are brought to the machine of the session, kept there for 30 days, and the agent is told where they are.
+
+**What Cloudflare costs.** The same switch shows the usage of the billing period for Workers, Durable Objects, Containers, D1, KV, R2, Queues and Workers AI, what each project has of it, how much of it the plan includes, and about what the rest costs. The amounts are worked out from the public prices, because the login of `cf` may not read invoices: the invoice has the last word. Where Cloudflare keeps figures for only part of the period, the rest is taken to have been alike.
+
+**App releases and search.** With `app_store`, the app shows how far each version is: build, internal and external testing, App Review, App Store. Sign in once with `asc auth login`; Touchstone runs `asc` so that it refuses every change. With `search_account`, it shows the clicks and impressions of each website in Google, and apart from them those in AI Overviews and AI Mode. Add the account as a restricted user of the website in Search Console; `gcloud` has to be installed. Without either, it still says whether search engines and AI crawlers may read your websites. ChatGPT, Claude and Perplexity give nobody such figures.
+
+**A terminal and a screen have all rights of your account there**, so both are off until you turn them on. The terminal lives in `tmux` where that is installed, and is still there when the phone connects again. For a screen, a small app called Touchstone Screen is built on this machine and copied to the other Macs when you first open theirs. macOS has to allow it once at each Mac, in System Settings under Privacy & Security: Screen Recording to see, Accessibility to click and type. With an Apple Development certificate on this machine that holds for later versions too; without one it has to be allowed again after an update that changes it. One finger scrolls and clicks there, two move and enlarge the picture.
+
+**A session can use Chrome** when you turn that on for it in the app. It needs the Claude extension in the Chrome of that machine, and works with the logins there.
+
+`[ci]` names a repository that says which machine runs whose CI, so that it can be changed through pull requests. `[steward]` sets the model that reports on the sessions of a project.
+
+`touchstone serve ... --service` prints a launchd or systemd service for the same arguments. `--local` answers programs on the same machine without a login, for trying the app in the simulator; do not use it behind a proxy.
+
+## Measuring the models
 
 ```bash
-touchstone harness register Efficient-Pty-Ltd/efficient-harness --path /local/checkout
-touchstone harness list
-touchstone harness resolve
-touchstone harness unregister Efficient-Pty-Ltd/efficient-harness
+touchstone eval review --out before.json
+touchstone eval review --against before.json   # after changing a model or a brief
+touchstone eval repair --case ledger-rounding
 ```
 
-Resolution verifies the Git remote identity, fetches the named remote, materializes a read-only snapshot from the resolved commit, and records that revision. It never reads uncommitted external Harness rules. Existing v1/v2 configurations without `[harness]` retain legacy repository-instruction discovery.
+`review` asks for verdicts on changes with a known right answer. `repair` plants a defect in a small repository and checks the fix with a hidden test; some repositories have no defect, and there the right answer is to change nothing. Both use quota.
 
----
+## GitHub Actions
 
-### Projects Across Repositories
+[`examples/github-actions.yml`](examples/github-actions.yml) runs Touchstone on a schedule in two jobs. The first has the model's login and read-only access to the repository. The second can write, and runs no model and no project code. For a subscription, create the token with `claude setup-token` and store it as the secret `CLAUDE_CODE_OAUTH_TOKEN`.
 
-One project can cover many repositories. The project file lives in its own repository, so changing it is a reviewed pull request:
+## More
 
-```bash
-touchstone sync --project projects/personal.toml --check
-touchstone sync --project projects/personal.toml --pr
-touchstone sync --project projects/personal.toml --checkouts harness.local.toml --check
-```
-
-`--check` is read-only and exits `3` when a member differs from what the project renders. `--pr` opens one pull request per drifted member. There is no direct-write path: the configuration file is the root of Touchstone's permission model, so something able to edit it unattended could enable a Validation Gate for itself.
-
-A portable member may use `checkout = "misoto22-site"` instead of `path`. `--checkouts harness.local.toml` resolves it from a machine-local file containing only `[checkouts]` and absolute paths. Exactly one of `path` or `checkout` is required; a missing logical checkout reports `checkout-not-installed`.
-
-Each member's `touchstone.toml` names the rendered fragment and overrides anything it disagrees with:
-
-```toml
-version = 2
-generated = ".touchstone/generated.toml"
-extends = ".touchstone/fleet.toml"
-```
-
-Precedence runs from machine-owned evidence, through the fleet's shared decisions, to the repository's own word. Overriding one key leaves its siblings alone, so a member correcting a model keeps its engine name. A project may not set `target`, `generated`, `project`, `state_dir`, or `version` — `target` carries Validation Gate authorization, and that decision stays with the repository it endangers. A credential-shaped key that is not an `op://` reference is refused, because a value written centrally reaches every member it renders to. See [`touchstone-project.example.toml`](https://github.com/Misoto22/touchstone/blob/main/touchstone-project.example.toml).
-
----
-
-### Self-Hosted Containers
-
-`touchstone sync --compose docker-compose.yml` renders one service per member repository. Each container sees one checkout, one state volume, and one credential set, because a single container iterating every repository would be central execution under another name.
-
-```bash
-touchstone sync --project projects/personal.toml --compose docker-compose.yml
-docker compose up -d
-```
-
-The image carries Touchstone, `git`, `gh`, and the Agent CLI installed from its committed lockfile — and nothing a project owns. No image can hold every version of every toolchain a repository's Validation Gates need, and one supported stack does not run on Linux at all, so a repository needing a toolchain derives from the image:
-
-```dockerfile
-FROM ghcr.io/misoto22/touchstone:0.1.2
-RUN apt-get update && apt-get install -y --no-install-recommends <toolchain>
-```
-
-Scheduling reuses `run-due` unchanged: the container supervisor is a fixed-interval wake signal, not a second clock, because `run-due` already claims its Due Slot and coalesces missed periods. A failed wake is a failed run, not a failed supervisor — and it says so: every wake reports its exit code, and an exception that would otherwise be swallowed to keep the container alive is named in the log. The container's log is the only thing an operator can see, so nothing in it is buffered. Credentials arrive as injected environment variables listed in an uncommitted `secrets/<service>.env`; the rendered Compose file names the variables and carries no value and no reference. Auto-merge is unavailable on this backend, for the reason any backend without an independent Verify stage is refused.
-
----
-
-### Scheduling and Recovery
-
-Loops accept `hourly@MM`, `daily@HH:MM`, or `weekly@DAY,HH:MM` in the configured IANA timezone. DST is resolved from local wall-clock intent.
-
-```bash
-touchstone install-scheduler --dry-run
-touchstone install-scheduler
-touchstone scheduler-status
-touchstone run-due
-```
-
-The scheduler is only a Wake Signal. `run-due` transactionally claims a repository-global Due Slot, coalesces missed periods, runs at most one active change at a time, and retries retryable failures up to three times with bounded backoff. The same evaluator is used locally and in GitHub Actions.
-
-`status` is pure and never mutates lifecycle state. Use `reconcile` when you intentionally want to compare recorded candidates with GitHub and record merged, closed, failed, or reaped transitions. A partial publication is resolved only once the pull request actually carries the Loop and escalation labels a complete publication applies; `reconcile` adds a missing label itself and leaves the record unresolved when it cannot:
-
-```bash
-touchstone status --json
-touchstone reconcile --json
-```
-
-Local parked checkpoints print this contract:
-
-```bash
-touchstone resume <thread-id> approve|close|reanalyze
-```
-
-Approval reruns health and publication gates and refuses a pull request whose reviewed head changed. Close records an operator decision. Reanalyze closes the old candidate and starts from current default-branch state.
-
-Stable exit codes are `0` for completed/no-change/rehearsed, `1` for failed, `3` for blocked or detected drift, and `78` for invalid configuration.
-
----
-
-### Safety Boundary
-
-Touchstone owns configuration validation, bounded discovery, isolated worktrees, model orchestration, deterministic risk escalation, encrypted checkpoints, append-only lifecycle events, Due Slot claims, and pull-request transitions.
-
-The target repository owns its tests, branch protection, required checks, deployment verification, audit policy, credentials, and final merge. Touchstone creates pull requests; it does not merge them. It does not install remote Profiles, resolve mutable Agent CLI versions at runtime, accept a GitHub App installation whose permissions exceed the documented map, request a broad personal access token, trigger from pull requests, or treat missing/malformed model output as a clean run.
-
-A Loop may set `auto_merge = true`, which is the only path where a model's output reaches the default branch without a person reading it. It is configured per Loop, never per project, because a Loop removing an unused import and one reworking error handling carry risks that differ by orders of magnitude. Arming requires every condition to hold at publication time: low risk, an approving independent review, a pull request that is not a draft, passing Validation Gates, a repository that allows auto-merge, at least one declared required workflow, and a protected base branch. Any unmet condition leaves the pull request for a person and records which condition it was — including a forge that refused to arm the merge, which is otherwise the hardest kind of silence to diagnose. Beyond the switch, a Loop configures how the merge happens: `auto_merge_strategy` (`squash`, `merge`, or `rebase`, checked against what the repository permits by `doctor` rather than discovered at publication), `auto_merge_delete_branch`, `auto_merge_window` (`["MON-THU,09:00-17:00", "FRI,09:00-12:00"]` in the configured timezone — it bounds when the merge is armed, not when the forge completes it), and `auto_merge_max_files`, above which the change waits for a person. Configuring any of these without `auto_merge = true` is refused: it reads as a policy and behaves as a pull request that waits forever. A backend without an independent Verify stage — today, anything other than GitHub Actions — refuses such a Loop with `policy-unsupported` before pushing a branch, rather than silently opening an ordinary pull request.
-
-A dry run prevents publication, not model access. It still runs the configured locked preparation and the Validation Gates of every Target the change reaches. Gate selection uses the recorded dependency graph: the Targets owning the changed paths plus their dependents, widened to every Target the Loop configures whenever a shared or repository-root change cannot be attributed safely. Use only repositories, hosts, models, GitHub accounts, and credentials you are authorised to use. Never include secrets, private repository content, model transcripts, encrypted-state keys, or unredacted diagnostics in public issues.
-
-Report vulnerabilities privately through [GitHub Security Advisories](https://github.com/Misoto22/touchstone/blob/main/SECURITY.md).
-
----
-
-### Development and Release
-
-```bash
-git clone https://github.com/Misoto22/touchstone.git
-cd touchstone
-uv sync --extra dev
-uv run pytest
-uv run ruff check .
-uv run ruff format --check src tests
-uv run touchstone graph --check
-uv build
-uv run twine check dist/*
-```
-
-The current published release is [v0.1.2](https://github.com/Misoto22/touchstone/releases/tag/v0.1.2) on [`touchstone-agent` on PyPI](https://pypi.org/project/touchstone-agent/);
-the release candidate is `v0.3.1`. <!-- x-release-please-version -->
-GitHub Releases publish through PyPI trusted publishing; the repository stores no PyPI API token.
-Versions are bumped by the `misoto22-release-bot` release pull request rather than by hand: merging it writes `pyproject.toml`, this paragraph and `touchstone.generated.example.toml`, tags `vX.Y.Z`, and publishes the GitHub Release that starts the PyPI job.
-
-See [CONTRIBUTING.md](https://github.com/Misoto22/touchstone/blob/main/CONTRIBUTING.md) for the TDD and pull-request workflow and [CHANGELOG.md](https://github.com/Misoto22/touchstone/blob/main/CHANGELOG.md) for user-facing changes.
-
----
-
-Apache License 2.0 · [LICENSE](https://github.com/Misoto22/touchstone/blob/main/LICENSE)
+[CONTEXT.md](CONTEXT.md) explains the words and the modules, [docs/adr](docs/adr) the decisions, and [CONTRIBUTING.md](CONTRIBUTING.md) how to work on it. Licensed under the [Apache License 2.0](LICENSE).

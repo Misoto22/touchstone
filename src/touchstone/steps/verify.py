@@ -1,31 +1,36 @@
 """The project's whole test suite and checks, on the change exactly as proposed."""
 
-from __future__ import annotations
-
+from touchstone.command import Result
 from touchstone.journal import Step
-from touchstone.records import Candidate, Checks, Finding
-from touchstone.steps.tools import State, Tools, ending, prepare, project
+from touchstone.records import Candidate
+from touchstone.steps.tools import State, Tools, ending, give_up, prepare, project, retry
+
+#: How much of a failing command its author is shown.
+_OUTPUT = 3_000
 
 
 def verify(tools: Tools, state: State) -> tuple[State, Step]:
     candidate = Candidate.model_validate(state["candidate"])
-    checks = _check(tools, candidate)
-    step = Step("verify", "passed" if checks.passed else "failed", checks.detail)
-    if checks.passed:
-        return {}, step
-    finding = Finding.model_validate(state["finding"])
-    tools.journal.settle(state["run"], finding, candidate.paths, "failed", checks.detail)
-    return {"outcome": "failed", "detail": checks.detail}, step
-
-
-def _check(tools: Tools, candidate: Candidate) -> Checks:
     settings = tools.config.project
+    if tools.config.sandbox.kind == "github":
+        return {}, Step("verify", "skipped", "the checks on GitHub test it once it is open")
     with tools.workspace.tree(candidate.base, candidate.patch) as tree:
-        problem = prepare(tools, tree)
+        problem = prepare(tools, tree, candidate.base)
         if problem:
-            return Checks(passed=False, detail=problem)
+            return _failed(tools, state, problem, "")
         for command in (settings.test, *settings.checks):
             result = project(tools, tree, command)
             if not result.ok:
-                return Checks(passed=False, detail=f"`{' '.join(command)}` {ending(result)}")
-    return Checks(passed=True, detail=f"{1 + len(settings.checks)} commands passed")
+                detail = f"`{' '.join(command)}` {ending(result)}"
+                return _failed(tools, state, detail, _shown(result))
+    return {}, Step("verify", "passed", f"{1 + len(settings.checks)} commands passed")
+
+
+def _failed(tools: Tools, state: State, detail: str, output: str) -> tuple[State, Step]:
+    step = Step("verify", "failed", detail)
+    again = retry(tools, state, f"The project's checks fail with it: {detail}\n{output}")
+    return again or give_up(tools, state, "failed", detail), step
+
+
+def _shown(result: Result) -> str:
+    return (result.stdout + result.stderr).strip()[-_OUTPUT:]

@@ -1,169 +1,93 @@
-# Touchstone
+# Context
 
-Touchstone describes repeatable agent loops that inspect a repository, judge their own work, and publish changes under explicit safety boundaries.
+The words this project uses, and where each thing lives.
 
-## Language
+## Words
 
-**Stack Profile**:
-A named description of a Project Target's technology stack and its audit expectations, independent of the environment where Touchstone runs.
-_Avoid_: Template, framework preset, stack-specific runner
+- **Run**: one pass through the graph for one loop. Ends with an *outcome*.
+- **Loop**: a named thing to look for, `[loop.*]` in the configuration.
+- **Suspect**: a place a scout named. Nobody has checked it.
+- **Finding**: one defect as its author describes it. A claim, never evidence.
+- **Candidate**: the fix, as a patch against one commit. Steps exchange this, not a directory.
+- **Proof**: what a program established by running the finding's test on both versions. *Refuted* means tested and false; *unproven* means not tested.
+- **Review**: a verdict by a session that did not write the change.
+- **Concern**: a reason to involve a person. None means a ready pull request, any means a draft.
+- **Attempt**: one author session for a finding. Later attempts start from the last candidate and get the evidence against it.
+- **Desk**: what one session's tools need, as data that another process can read.
+- **Channel**: how a request arrives: a person at a `terminal`, a program `unattended`, another assistant over `mcp`, or the phone `app`.
+- **Adopted project**: one whose checkout and settings this machine keeps, with nothing in the project itself.
+- **Agent**: one *session*. A model with one role, its instructions, its tools, a desk of its own and limits, which chooses its next step itself until it hands in one report of a fixed form. There are three: scout, author, reviewer. Everything else is a program. The app calls a loop an agent, because that is what its reader sees at work.
+- **Project**: what a person calls one thing, in one repository or several. Only the service and the app know it; a run works in one repository.
+- **Task**: what a person asked for in words. Its run has the loop `task` and no scout.
+- **Source**: where a loop finds its work: the `code`, or `checks` that fail on the default branch.
+- **Development**: how a repository comes along, as GitHub has it: release, commits, pull requests, milestones, issues, known holes.
+- **Follow-up**: a run about a pull request that is open already, because its checks or a person objected.
+- **Stage**: one step as the app shows it: done, running, ahead, failed or skipped.
+- **Coverage**: which files a loop has searched, in which version.
+- **Rehearsal**: a run that does everything except publish.
 
-**JavaScript Profile**:
-The Stack Profile for a JavaScript package ecosystem or toolchain, whether or not its application executes on Node.js.
-_Avoid_: Node Profile, browser runtime
+## Outcomes
 
-**Node Profile**:
-The Stack Profile for a Project Target with evidence that its application or tool executes on the Node.js runtime.
-_Avoid_: Any package.json project, JavaScript Profile
+| Outcome | Meaning |
+| --- | --- |
+| `proposed` | A pull request is ready for merge review |
+| `waiting` | A draft waits for `touchstone answer` |
+| `clean` | Nothing to fix was found |
+| `duplicate` | The finding was raised before, or its code is in an open pull request |
+| `refuted`, `failed` | The fix did not prove itself, or broke the checks, in every attempt |
+| `full` | Enough pull requests wait; no model ran |
+| `broken` | The project's own tests fail on the default branch, so that no repair could be proven; no model ran |
+| `paused` | The usage limit was reached; `resume` continues |
+| `rehearsed` | A rehearsal got as far as publishing |
+| `stopped`, `inconclusive`, `blocked` | A session failed, left nothing usable, or setup failed |
+| `closed`, `stale` | A person declined, or the pull request changed before approval |
+| `kept` | A follow-up found that nothing should change, and said why |
+| `superseded` | A later follow-up changed the pull request this run waited for |
+| `forbidden` | The change did something that no model may do, and was thrown away |
+| `error` | Git, GitHub, the sandbox or the embedding server failed; `resume` continues |
 
-**Profile Set**:
-The collection of composable Stack Profiles that together describe one Project Target.
-_Avoid_: Primary framework, inherited template
+## Modules
 
-**Project Target**:
-A repository-relative component boundary that can be detected, configured, and audited independently while remaining part of one repository.
-_Avoid_: Separate repository, deployment target, workspace assumption
+| Module | Owns |
+| --- | --- |
+| `graph` | The order of the steps, retries, waiting for a person |
+| `steps/` | One file per step. Each takes a state and returns an update and a record |
+| `toolbox`, `toolserver` | The model's tools and their limits; serving them over MCP |
+| `sandbox` | Where project code runs |
+| `workspace` | Clean trees, patches, commits |
+| `memory`, `history` | Search over the past; whether a finding is new |
+| `permissions` | What models may do with files and tools, and who may start, publish and decide |
+| `audit` | The log of what was allowed and refused |
+| `policy` | Which changes need a person |
+| `journal`, `trace` | The record of runs; the same as OpenTelemetry spans |
+| `forge` | Pull requests through `gh` |
+| `conversation` | What people and checks said on a pull request, and what of it is new |
+| `coverage` | Which files were searched, and where to begin |
+| `results` | What each loop came to, and what it used |
+| `progress` | How far each run is, as records for whoever watches |
+| `actions` | What GitHub says of a repository, asked for only while somebody looks, and kept |
+| `ci_plan`, `ci_jobs`, `ci_log`, `ci_files`, `ci_faults` | What a run is made of and what it wrote; what a workflow does; why one failed and who can help |
+| `ci_briefs`, `ci_agents` | What an agent is told about the CI, and the sessions that take something of it |
+| `ci_deploys`, `ci_deeds`, `ci_pages` | What can be deployed and how; doing so, running again and approving; both over HTTP |
+| `development`, `icons` | Reading a repository's development from one answer; finding its icon |
+| `serving` | All of it over HTTP for the phone app, and the tasks that it sets |
+| `runner` | Starting, resuming, answering, exporting; one run at a time |
+| `engines/`, `choices`, `providers` | One program for each maker of models; who works, and what is left of each subscription |
+| `studios/` | Where pictures are made: ComfyUI on the machines, fal.ai, a gateway, Antigravity; what was made, and the keys |
+| `usage`, `usage_log`, `prices` | Tokens by model and machine, and what they would cost at the API |
+| `subjects` | What each agent looks for in a project |
+| `upgrading` | Merging what Dependabot proposes, on checks alone |
+| `relations`, `parts`, `deployed` | Which repositories use which; what one is made of; where it runs |
+| `storefront` | How far each app is in TestFlight, App Review and the store, through `asc` |
+| `search`, `readable` | How websites are found in Google and its AI answers; who may read them |
+| `outside`, `links`, `kept` | Both over HTTP; which project an app or website belongs to; the last answers, renewed behind them |
+| `stewards`, `conventions`, `reporting` | A report on a project's sessions; where checkouts lie and how things are named; both over HTTP |
+| `control/` | The machines, simulators, builds, sessions and CI that the app may control, as `machines.toml` says |
+| `adopting`, `machine`, `watching` | Projects with settings on this machine; where those are kept; going round all of them |
+| `briefs/` | The instructions given to each role |
+| `evaluation/` | Cases with a known answer, and measuring models on them |
+| `console`, `cli`, `onboarding`, `service` | MCP for other assistants, the command line, `init` and `doctor`, the system service |
 
-**Target ID**:
-The stable logical identity of a Project Target, independent of its current repository-relative path.
-_Avoid_: Target path, Profile name
+## State
 
-**Workspace Container**:
-A workspace root that organizes member Project Targets but has no independent application source or validation contract of its own.
-_Avoid_: Root Target, implicit application
-
-**Stack Detection**:
-Evidence-based identification of Project Targets and their Profile Sets when Touchstone is first adopted. A detected Profile is not silently reconsidered during later runs.
-_Avoid_: Guessing, runtime framework selection
-
-**Detection Verdict**:
-An explainable `confirmed`, `candidate`, or `unsupported` classification paired with the Stack Evidence that produced it.
-_Avoid_: Confidence score, unexplained match
-
-**Loop Attachment**:
-A named command whose output is appended to a Loop's brief, so a session reads current repository state instead of being told about it.
-_Avoid_: Evidence, context substitution, trusted input
-
-**Stack Evidence**:
-Repository-owned manifests, lockfiles, and framework configuration that support a Stack Detection result.
-_Avoid_: Model guess, filename hunch
-
-**Generic Profile**:
-The project-neutral Stack Profile used when no technology-specific Profile is confirmed, preserving repository audit without inventing framework rules.
-_Avoid_: Unknown framework guess, initialization failure
-
-**Materialized Profile Configuration**:
-The explicit, reviewable project configuration produced from detected Stack Profiles and changed only by a deliberate edit or refresh.
-_Avoid_: Hidden runtime defaults, dynamic profile policy
-
-**Generated Block**:
-A configuration block owned by Touchstone and reproducible from recorded Profile provenance.
-_Avoid_: User-editable defaults, merged ownership
-
-**Override Block**:
-A project-owned configuration block that deliberately changes or extends a Generated Block and survives Profile refreshes.
-_Avoid_: Generated edit, implicit override
-
-**Run Outcome**:
-The result of one requested Touchstone operation: `completed`, `no_change`, `blocked`, `failed`, or `rehearsed`.
-_Avoid_: Change status, CLI message
-
-**Change Lifecycle**:
-The durable state of a proposed repository change: `proposed`, `awaiting_human`, `awaiting_checks`, `merged`, `closed`, `reaped`, or `failed`.
-_Avoid_: Run result, merging, escalated
-
-**Resume Decision**:
-A structured human action on an `awaiting_human` change: `approve`, `close`, or `reanalyze`.
-_Avoid_: Free-form control comment, arbitrary resume prompt
-
-**Partial Failure**:
-A failed run that has already changed external state and therefore retains its identifiers and evidence for reconciliation instead of pretending to roll back.
-_Avoid_: Clean rollback, blind retry
-
-**Repository Loop**:
-The default Loop created for a repository and bound to all of its Project Targets. It validates only the Targets affected by a proposed change unless the project is deliberately split into narrower Loops.
-_Avoid_: Loop per framework, automatic schedule fan-out
-
-**Schedule Timezone**:
-The repository's explicit IANA timezone in which Loop schedules are interpreted consistently across every Execution Backend.
-_Avoid_: Runner local time, implicit timezone
-
-**Schedule Generation**:
-One version of a Loop's cadence and Schedule Timezone whose missed periods are considered together and never replayed into a later schedule definition.
-_Avoid_: Workflow revision, cron string
-
-**Wake Signal**:
-A scheduler event that asks Touchstone to evaluate which Loops are due; it is not itself proof that a Loop must run.
-_Avoid_: Scheduled run, exact timer
-
-**Catch-up Run**:
-One current-state audit that represents all missed periods for an overdue Loop and records their count and lateness without replaying each period.
-_Avoid_: Backlog replay, historical audit
-
-**Due Slot**:
-The idempotent scheduled opportunity identified by a Loop, Schedule Generation, and UTC scheduled time.
-_Avoid_: Wake Signal, workflow run
-
-**Durable Claim**:
-A time-bounded ownership record acquired before work begins on a Due Slot and recoverable after its lease expires.
-_Avoid_: PID lock, permanent consumption
-
-**Validation Gate**:
-A bounded, deterministic check whose failure or timeout prevents publication and cannot be waived by the agent that produced the change.
-_Avoid_: Agent suggestion, advisory check
-
-**Validation Candidate**:
-A Profile-suggested project command that remains disabled until its side effects and runtime requirements are explicitly accepted.
-_Avoid_: Default Gate, trusted package script
-
-**Preparation Stage**:
-The secret-free stage that creates a locked dependency environment before any model or publishing credential becomes available.
-_Avoid_: Agent setup, unrestricted install
-
-**Execution Backend**:
-The environment that hosts a Touchstone run, independently of the repository's Stack Profiles. Local execution, SSH execution, and GitHub-hosted Actions are Execution Backends.
-_Avoid_: Stack template, deployment target
-
-**State Snapshot**:
-A confidential, immutable, restorable record of a hosted run's checkpoints, ledger, and events that can continue a later run.
-_Avoid_: Runner cache, mutable shared state
-
-**Snapshot Lineage**:
-The ordered sequence of compatible State Snapshots for one repository, Loop, and materialized configuration.
-_Avoid_: Latest artifact name, shared mutable snapshot
-
-**Publishing Identity**:
-The credentialed actor responsible for Touchstone's pull-request lifecycle. An autonomous GitHub-hosted run uses a GitHub App rather than a person's identity.
-_Avoid_: User account, personal token
-
-**Owner App**:
-A GitHub App created, installed, and controlled by the repository owner or organization to serve as Touchstone's Publishing Identity.
-_Avoid_: Central Touchstone service, personal token
-
-**Partial Setup**:
-An interrupted Actions setup whose completed external steps are discovered and reused by a later setup or doctor run.
-_Avoid_: Corrupt setup, forced restart
-
-**Mutating Run**:
-A Touchstone run permitted to publish repository changes. A repository admits only one Mutating Run at a time, even when its Loops address different Project Targets.
-_Avoid_: Parallel writer, cancellable publish
-
-**Clean Start**:
-A hosted run that begins without a compatible State Snapshot and records that discontinuity explicitly.
-_Avoid_: Silent recovery, implicit resume
-
-**Analysis Stage**:
-The hosted trust stage that can use model credentials but has no Publishing Identity and produces a reviewed candidate for publication.
-_Avoid_: Write-capable agent job
-
-**Publish Stage**:
-The hosted trust stage that can use the Publishing Identity but has no model credentials and accepts only a verified output from the Analysis Stage.
-_Avoid_: Model execution, shared-secret job
-
-**Unattended PR Mode**:
-The default hosted mode that may create a pull request without per-run approval but does not enable auto-merge by default.
-_Avoid_: Unattended merge, approval-free policy
-
-**Approval-Gated Mode**:
-An optional hosted mode whose Publish Stage waits for the repository's configured GitHub Environment approval before receiving publishing credentials.
-_Avoid_: Default schedule mode, prompt approval
+Everything is under `~/.local/state/touchstone/<owner>--<name>/`, or `TOUCHSTONE_STATE`: `journal.sqlite` (runs, steps, calls, findings, waiting tasks, what runs at the moment, the use of the subscription, search index, coverage, audit log), `checkpoints.sqlite` (LangGraph), `trees/` (temporary clones) and `lock`.

@@ -13,6 +13,7 @@ touchstone.toml
 *.sqlite-wal
 dry-run.diff
 dist/
+target/
 build/
 *.egg-info/
 secrets/

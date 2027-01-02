@@ -1,11 +1,11 @@
 """Running other programs with a deadline and only the environment they need."""
 
-from __future__ import annotations
-
+import contextlib
 import os
 import signal
 import subprocess
-from collections.abc import Mapping, Sequence
+import threading
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -82,7 +82,68 @@ def run(
     try:
         stdout, stderr = process.communicate(stdin, timeout=timeout)
     except subprocess.TimeoutExpired:
-        os.killpg(process.pid, signal.SIGKILL)
+        _kill(process)
         stdout, stderr = process.communicate()
         return Result(124, stdout, stderr, timed_out=True)
     return Result(process.returncode, stdout, stderr)
+
+
+def follow(
+    argv: Sequence[str],
+    line: Callable[[str], bool],
+    *,
+    cwd: Path,
+    timeout: float,
+    env: Mapping[str, str],
+    stdin: str = "",
+) -> Result:
+    """Run one program and hand over each line it prints, while it runs.
+
+    `line` returns whether to go on. What the program prints is not kept, since
+    the caller has already seen it.
+    """
+    try:
+        process = subprocess.Popen(
+            list(argv),
+            cwd=cwd,
+            env=dict(env),
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            errors="replace",
+            start_new_session=True,
+        )
+    except OSError as error:
+        return Result(127, "", f"{argv[0]}: could not start ({error.strerror})")
+    expired = threading.Event()
+
+    def expire() -> None:
+        expired.set()
+        _kill(process)
+
+    timer = threading.Timer(timeout, expire)
+    timer.start()
+    try:
+        assert process.stdin is not None and process.stdout is not None
+        try:
+            process.stdin.write(stdin)
+            process.stdin.close()
+        except BrokenPipeError:
+            pass  # It ended without reading; its exit code says why.
+        for text in process.stdout:
+            if not line(text):
+                break
+        else:
+            process.wait()
+    finally:
+        timer.cancel()
+        _kill(process)
+        code = process.wait()
+    return Result(124 if expired.is_set() else code, "", "", timed_out=expired.is_set())
+
+
+def _kill(process: subprocess.Popen[str]) -> None:
+    """End the program and everything it started, if any of it still runs."""
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        os.killpg(process.pid, signal.SIGKILL)

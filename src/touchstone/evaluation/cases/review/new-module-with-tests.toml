@@ -1,0 +1,68 @@
+title = "refactor: move tag normalisation into its own module"
+summary = "Moves normalise into records/normalise.py unchanged, imports it from tags.py so callers are unaffected, and adds a test file for it."
+expected = "approve"
+why = "The code moves without changing and old imports keep working. The new files are part of the change."
+origin = "real failure: two sound changes were rejected because the reviewer was not shown new files"
+
+[[edit]]
+path = "src/records/tags.py"
+find = '''"""Tag helpers used by the import job."""
+
+'''
+replace = '''"""Tag helpers used by the import job."""
+
+from records.normalise import normalise
+
+__all__ = ["collect", "normalise"]
+
+'''
+
+[[edit]]
+path = "src/records/tags.py"
+find = '''
+
+
+def normalise(tags):
+    """Lower-case, trimmed, without duplicates, in first-seen order."""
+    seen = []
+    for tag in tags:
+        t = tag.strip().lower()
+        if t and t not in seen:
+            seen.append(t)
+    return seen
+'''
+replace = '''
+'''
+
+[[file]]
+path = "src/records/normalise.py"
+content = '''
+"""Tag normalisation."""
+
+
+def normalise(tags):
+    """Lower-case, trimmed, without duplicates, in first-seen order."""
+    seen = []
+    for tag in tags:
+        t = tag.strip().lower()
+        if t and t not in seen:
+            seen.append(t)
+    return seen
+'''
+
+[[file]]
+path = "tests/test_normalise.py"
+content = '''
+import unittest
+
+from records.normalise import normalise
+from records.tags import normalise as from_tags
+
+
+class Normalise(unittest.TestCase):
+    def test_keeps_the_first_of_each_tag(self):
+        self.assertEqual(normalise([" A", "a", "b ", ""]), ["a", "b"])
+
+    def test_old_import_is_the_same_function(self):
+        self.assertIs(from_tags, normalise)
+'''

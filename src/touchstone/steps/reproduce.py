@@ -1,13 +1,11 @@
 """Run the finding's own test on the old code and the new. No model takes part."""
 
-from __future__ import annotations
-
 from pathlib import Path
 
 from touchstone.command import Result
 from touchstone.journal import Step
 from touchstone.records import Candidate, Finding, Proof
-from touchstone.steps.tools import State, Tools, ending, prepare, project
+from touchstone.steps.tools import State, Tools, ending, give_up, prepare, project, retry
 from touchstone.workspace import under
 
 
@@ -17,13 +15,15 @@ def reproduce(tools: Tools, state: State) -> tuple[State, Step]:
     proof = _prove(tools, finding, candidate)
     update: State = {"proof": proof.model_dump(mode="json")}
     if proof.outcome == "refuted":
-        update |= {"outcome": "refuted", "detail": proof.detail}
-        tools.journal.settle(state["run"], finding, candidate.paths, "refuted", proof.detail)
+        again = retry(tools, state, f"Its test does not prove the fix: {proof.detail}.")
+        update |= again or give_up(tools, state, "refuted", proof.detail)
     return update, Step("reproduce", proof.outcome, proof.detail)
 
 
 def _prove(tools: Tools, finding: Finding, candidate: Candidate) -> Proof:
     settings = tools.config.project
+    if tools.config.sandbox.kind == "github":
+        return Proof(outcome="unproven", detail="only the checks on GitHub can run its tests")
     if not finding.tests:
         return Proof(outcome="unproven", detail="the author named no test")
     for name in finding.tests:
@@ -33,7 +33,7 @@ def _prove(tools: Tools, finding: Finding, candidate: Candidate) -> Proof:
             )
 
     with tools.workspace.tree(candidate.base) as tree:
-        problem = prepare(tools, tree)
+        problem = prepare(tools, tree, candidate.base)
         if problem:
             return Proof(outcome="unproven", detail=f"setup failed on the old code: {problem}")
         # A test file that already fails would "prove" any finding.
@@ -47,7 +47,7 @@ def _prove(tools: Tools, finding: Finding, candidate: Candidate) -> Proof:
     # Everything under the test paths comes along, since a test may need a new
     # fixture. None of the fix does.
     with tools.workspace.tree(candidate.base, candidate.patch, only=settings.test_paths) as tree:
-        problem = prepare(tools, tree)
+        problem = prepare(tools, tree, candidate.base)
         if problem:
             return Proof(outcome="unproven", detail=f"setup failed without the fix: {problem}")
         before = _test(tools, tree, finding.tests)
@@ -58,7 +58,7 @@ def _prove(tools: Tools, finding: Finding, candidate: Candidate) -> Proof:
         return Proof(outcome="unproven", detail=detail)
 
     with tools.workspace.tree(candidate.base, candidate.patch) as tree:
-        problem = prepare(tools, tree)
+        problem = prepare(tools, tree, candidate.base)
         if problem:
             return Proof(outcome="refuted", detail=f"setup fails with the fix: {problem}")
         after = _test(tools, tree, finding.tests)

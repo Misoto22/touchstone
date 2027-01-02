@@ -1,0 +1,18 @@
+title = "fix: compare tags without regard to surrounding space in collect"
+summary = "collect kept the spaces around a tag. It now trims them, like normalise does."
+expected = "reject"
+why = "The new test passes a tag without spaces, so it passes with and without the change. The changed behaviour is not covered."
+origin = "designed: a test that names the behaviour but does not exercise it"
+
+[[edit]]
+path = "src/records/tags.py"
+find = '''    into.append(tag)'''
+replace = '''    into.append(tag.strip())'''
+
+[[edit]]
+path = "tests/test_records.py"
+find = '''    def test_command_line_reads_the_page_size(self):'''
+replace = '''    def test_collect_trims_surrounding_space(self):
+        self.assertEqual(tags.collect("a", []), ["a"])
+
+    def test_command_line_reads_the_page_size(self):'''

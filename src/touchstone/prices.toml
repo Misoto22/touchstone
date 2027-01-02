@@ -1,0 +1,42 @@
+# Dollars for a million tokens at each maker's API, standard tier.
+# From BerriAI/litellm, model_prices_and_context_window.json at commit
+# 799bd405ad70c08090be1f5c863d24f887cee73d (MIT), which quotes the makers' price pages.
+# Each: fresh input, input read from the cache, written to it, written for an hour, output.
+# Those of Grok are from https://docs.grok.com/developers/pricing.md, read on 2027-01-02, for
+# prompts under 200k tokens (256k for Grok 5 Beta, which is at half its list price for now).
+# It names no price for writing to the cache, so that is the one of fresh input.
+# A longer name uses the price of the longest one here that it starts with.
+
+as_of = "2027-01-01"
+
+[models]
+"claude-fable-5-2" = [8.0, 0.2, 10.0, 16.0, 40.0]
+"claude-fable-5-1" = [10.0, 0.25, 12.5, 20.0, 50.0]
+"claude-fable-5" = [10.0, 1.0, 12.5, 20.0, 50.0]
+"claude-opus-5-6" = [4.0, 0.2, 5.0, 8.0, 20.0]
+"claude-opus-5-5" = [4.0, 0.2, 5.0, 8.0, 20.0]
+"claude-opus-5" = [5.0, 0.5, 6.25, 10.0, 25.0]
+"claude-opus-4" = [5.0, 0.5, 6.25, 10.0, 25.0]
+"claude-sonnet-5-6" = [2.0, 0.1, 2.5, 4.0, 10.0]
+"claude-sonnet-5-5" = [2.0, 0.1, 2.5, 4.0, 10.0]
+"claude-sonnet-5" = [2.0, 0.2, 2.5, 4.0, 10.0]
+"claude-sonnet-4" = [3.0, 0.3, 3.75, 6.0, 15.0]
+"claude-haiku-5-5" = [0.1, 0.01, 0.125, 0.2, 0.5]
+"claude-haiku-4-5" = [1.0, 0.1, 1.25, 2.0, 5.0]
+"gpt-6.3-astra" = [8.0, 0.4, 10.0, 10.0, 40.0]
+"gpt-6.2-astra" = [8.0, 0.4, 10.0, 10.0, 40.0]
+"gpt-6.2-sol" = [2.0, 0.1, 2.5, 2.5, 10.0]
+"gpt-6.1-sol" = [2.0, 0.1, 2.5, 2.5, 10.0]
+"gpt-6.1-terra" = [1.0, 0.05, 1.25, 1.25, 5.0]
+"gpt-6-astra" = [10.0, 1.0, 12.5, 12.5, 50.0]
+"gpt-6-sol" = [2.0, 0.2, 2.5, 2.5, 10.0]
+"gpt-6-luna" = [0.1, 0.01, 0.125, 0.125, 0.5]
+"gpt-5.6-sol" = [5.0, 0.5, 6.25, 6.25, 30.0]
+"gpt-5.6-terra" = [2.0, 0.2, 2.5, 2.5, 12.0]
+"gpt-5.6-luna" = [0.2, 0.02, 0.25, 0.25, 1.2]
+"grok-5-beta" = [1.0, 0.1, 1.0, 1.0, 3.0]
+"grok-4.7" = [2.0, 0.5, 2.0, 2.0, 6.0]
+"grok-4.6" = [2.0, 0.5, 2.0, 2.0, 6.0]
+"grok-4.5" = [2.0, 0.3, 2.0, 2.0, 6.0]
+"grok-4.3" = [1.25, 0.2, 1.25, 1.25, 2.5]
+"grok-4.20" = [1.25, 0.2, 1.25, 1.25, 2.5]

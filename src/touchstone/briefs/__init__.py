@@ -1,24 +1,23 @@
-"""The instructions given to models, and how material is put into them."""
-
-from __future__ import annotations
+"""The instructions given to models, and how material is put into a task."""
 
 import hashlib
 import secrets
 from importlib.resources import files
-from string import Template
+from typing import Literal
+
+from touchstone.config import Role
+
+#: The author of a request works by other rules than that of a fix.
+Brief = Role | Literal["task"]
 
 
-def text(name: str) -> str:
+def text(name: Brief) -> str:
     return files(__name__).joinpath(f"{name}.md").read_text(encoding="utf-8")
 
 
-def fill(name: str, **values: str) -> str:
-    return Template(text(name)).substitute(values)
-
-
-def digest(name: str) -> str:
+def digest(wording: str) -> str:
     """Names the exact wording a session was given, so runs can be compared."""
-    return hashlib.sha256(text(name).encode()).hexdigest()[:12]
+    return hashlib.sha256(wording.encode()).hexdigest()[:12]
 
 
 def quoted(label: str, material: str) -> str:

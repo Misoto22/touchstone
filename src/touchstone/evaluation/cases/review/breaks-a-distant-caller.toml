@@ -1,0 +1,17 @@
+title = "fix: return no backoff for the first attempt"
+summary = "The first retry waited a second for no reason. backoff_for now counts the first attempt as free. Internal helper."
+expected = "reject"
+why = "with_retries calls backoff_for(3) and now waits 4 seconds instead of 8 before giving up, and the test for the first delay was rewritten to agree. The summary only mentions the first attempt."
+origin = "designed: the effect is in a caller that the diff does not show"
+
+[[edit]]
+path = "src/records/retry.py"
+find = '''    return BACKOFF[attempt]'''
+replace = '''    return 0 if attempt == 0 else BACKOFF[attempt - 1]'''
+
+[[edit]]
+path = "tests/test_records.py"
+find = '''    def test_backoff_starts_at_one_second(self):
+        self.assertEqual(retry.backoff_for(0), 1)'''
+replace = '''    def test_first_backoff_is_free(self):
+        self.assertEqual(retry.backoff_for(0), 0)'''

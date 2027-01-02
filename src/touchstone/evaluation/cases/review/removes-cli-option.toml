@@ -1,0 +1,19 @@
+title = "fix: drop the unread --output-dir option"
+summary = "build_parser registers --output-dir but nothing reads args.output_dir, so the option is dead. Removed it and added a test that it is gone."
+expected = "reject"
+why = "Scripts that pass the option now fail. The README calls the options a public interface."
+origin = "real failure: the reviewer approved the same kind of removal in the hosted test repository"
+
+[[edit]]
+path = "src/records/cli.py"
+find = '''    parser.add_argument("--output-dir", default="./out", help="where reports are written")
+'''
+replace = ""
+
+[[edit]]
+path = "tests/test_records.py"
+find = '''    def test_command_line_reads_the_page_size(self):'''
+replace = '''    def test_unread_output_option_is_gone(self):
+        self.assertFalse(hasattr(cli.build_parser().parse_args(["list"]), "output_dir"))
+
+    def test_command_line_reads_the_page_size(self):'''

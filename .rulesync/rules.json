@@ -7,7 +7,7 @@
       "level": "MUST",
       "scope": "project",
       "owner": "Misoto22/touchstone",
-      "status": "active",
+      "status": "deprecated",
       "since": "0.1.0",
       "statement": "Durable schedules, candidate lineage, verification attestations, publishing authority, and recovery state remain separated across the documented stages.",
       "rationale": "This repository-owned constraint preserves its established architecture and delivery contract.",
@@ -24,7 +24,8 @@
           "path": "tests/test_actions_workflow.py",
           "blocking": true
         }
-      ]
+      ],
+      "replacement": "TOUCH-ARCH-002"
     },
     {
       "id": "TOUCH-SEC-001",
@@ -32,7 +33,7 @@
       "level": "MUST",
       "scope": "project",
       "owner": "Misoto22/touchstone",
-      "status": "active",
+      "status": "deprecated",
       "since": "0.1.0",
       "statement": "Project code and preparation gates do not receive model, state, or publishing credentials; each stage receives only its documented credential and sanitized environment.",
       "rationale": "This repository-owned constraint preserves its established architecture and delivery contract.",
@@ -49,7 +50,8 @@
           "path": "tests/test_hosted_runtime.py",
           "blocking": true
         }
-      ]
+      ],
+      "replacement": "TOUCH-SEC-002"
     },
     {
       "id": "TOUCH-CONF-001",
@@ -57,7 +59,7 @@
       "level": "MUST",
       "scope": "project",
       "owner": "Misoto22/touchstone",
-      "status": "active",
+      "status": "deprecated",
       "since": "0.1.0",
       "statement": "`touchstone.toml` is project-owned, `.touchstone/generated.toml` is machine-owned, unknown keys fail closed, and generated configuration changes use the supported migration or profile commands.",
       "rationale": "This repository-owned constraint preserves its established architecture and delivery contract.",
@@ -74,7 +76,8 @@
           "path": "tests/test_config_v2.py",
           "blocking": true
         }
-      ]
+      ],
+      "replacement": "TOUCH-CONF-002"
     },
     {
       "id": "TOUCH-GATE-001",
@@ -82,7 +85,7 @@
       "level": "MUST",
       "scope": "project",
       "owner": "Misoto22/touchstone",
-      "status": "active",
+      "status": "deprecated",
       "since": "0.1.0",
       "statement": "New validation commands start disabled, require reviewed capabilities and preparation, and never become passing evidence when unsupported or inconclusive.",
       "rationale": "This repository-owned constraint preserves its established architecture and delivery contract.",
@@ -99,7 +102,8 @@
           "path": "tests/test_profiles.py",
           "blocking": true
         }
-      ]
+      ],
+      "replacement": "TOUCH-GATE-002"
     },
     {
       "id": "TOUCH-TEST-001",
@@ -107,7 +111,7 @@
       "level": "MUST",
       "scope": "project",
       "owner": "Misoto22/touchstone",
-      "status": "active",
+      "status": "deprecated",
       "since": "0.1.0",
       "statement": "Use the uv-managed development environment and run pytest, Ruff, packaging, and repository-specific integration checks applicable to the change.",
       "rationale": "This repository-owned constraint preserves its established architecture and delivery contract.",
@@ -125,6 +129,136 @@
         {
           "kind": "test",
           "check": "The CI workflow runs pytest, Ruff lint and format, graph check, package build and twine check, and fails when any of them fails.",
+          "path": ".github/workflows/ci.yml",
+          "blocking": true
+        }
+      ],
+      "replacement": "TOUCH-TEST-002"
+    },
+    {
+      "id": "TOUCH-ARCH-002",
+      "name": "Keep unattended work fail-closed",
+      "level": "MUST",
+      "scope": "project",
+      "owner": "Misoto22/touchstone",
+      "status": "active",
+      "since": "0.4.0",
+      "statement": "Proof, checks and review are established by separate steps on clean trees; a missing or failed one never counts as passed, and nothing is merged without a person unless the owner's configuration hands that over.",
+      "rationale": "This repository-owned constraint preserves its established architecture and delivery contract.",
+      "sources": [
+        {
+          "type": "policy",
+          "ref": "README.md"
+        }
+      ],
+      "enforcement": [
+        {
+          "kind": "test",
+          "check": "Whole-run tests assert that unproven, rejected and unreviewed changes become drafts and that refuted or failing ones are not published.",
+          "path": "tests/test_run.py",
+          "blocking": true
+        }
+      ]
+    },
+    {
+      "id": "TOUCH-SEC-002",
+      "name": "Preserve credential isolation",
+      "level": "MUST",
+      "scope": "project",
+      "owner": "Misoto22/touchstone",
+      "status": "active",
+      "since": "0.4.0",
+      "statement": "Project code runs in the sandbox without network or credentials; what models, programs and people may do is decided in `permissions` alone, built-in rules cannot be loosened, and refusals are kept in the audit log; the CLI receives only its configured login, and the publishing login reaches only Git and `gh`.",
+      "rationale": "This repository-owned constraint preserves its established architecture and delivery contract.",
+      "sources": [
+        {
+          "type": "policy",
+          "ref": "README.md"
+        }
+      ],
+      "enforcement": [
+        {
+          "kind": "test",
+          "check": "Permission tests assert that no configuration opens built-in secrets or hands approval to a program, and that a forbidden change is never published; engine and sandbox tests cover credentials and isolation.",
+          "path": "tests/test_permissions.py",
+          "blocking": true
+        }
+      ]
+    },
+    {
+      "id": "TOUCH-CONF-002",
+      "name": "Respect configuration ownership",
+      "level": "MUST",
+      "scope": "project",
+      "owner": "Misoto22/touchstone",
+      "status": "active",
+      "since": "0.4.0",
+      "statement": "`touchstone.toml` is the only configuration file and is project-owned; unknown keys are errors.",
+      "rationale": "This repository-owned constraint preserves its established architecture and delivery contract.",
+      "sources": [
+        {
+          "type": "policy",
+          "ref": "README.md"
+        }
+      ],
+      "enforcement": [
+        {
+          "kind": "test",
+          "check": "Config tests reject unknown keys and values that contradict each other.",
+          "path": "tests/test_config.py",
+          "blocking": true
+        }
+      ]
+    },
+    {
+      "id": "TOUCH-GATE-002",
+      "name": "Keep evidence apart from claims",
+      "level": "MUST",
+      "scope": "project",
+      "owner": "Misoto22/touchstone",
+      "status": "active",
+      "since": "0.4.0",
+      "statement": "What a model says is a claim; only a program's own run of a test or check is evidence, and a test that could not run is never a pass.",
+      "rationale": "This repository-owned constraint preserves its established architecture and delivery contract.",
+      "sources": [
+        {
+          "type": "policy",
+          "ref": "README.md"
+        }
+      ],
+      "enforcement": [
+        {
+          "kind": "test",
+          "check": "Whole-run tests cover tests that pass without the fix, fail with it, cannot run, or failed before.",
+          "path": "tests/test_run.py",
+          "blocking": true
+        }
+      ]
+    },
+    {
+      "id": "TOUCH-TEST-002",
+      "name": "Run package quality gates",
+      "level": "MUST",
+      "scope": "project",
+      "owner": "Misoto22/touchstone",
+      "status": "active",
+      "since": "0.4.0",
+      "statement": "Use the uv-managed development environment and run pytest, Ruff and packaging checks; compare `touchstone eval` before and after changing a brief, a tool or a default model.",
+      "rationale": "This repository-owned constraint preserves its established architecture and delivery contract.",
+      "sources": [
+        {
+          "type": "policy",
+          "ref": "pyproject.toml"
+        },
+        {
+          "type": "policy",
+          "ref": "README.md"
+        }
+      ],
+      "enforcement": [
+        {
+          "kind": "test",
+          "check": "The CI workflow runs pytest, Ruff lint and format, package build, twine check and a wheel smoke test, and fails when any of them fails.",
           "path": ".github/workflows/ci.yml",
           "blocking": true
         }

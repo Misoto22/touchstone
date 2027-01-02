@@ -6,9 +6,8 @@ with a git directory the tree's occupant never had: an author session can write
 to its own `.git`, and a filter or hook planted there would otherwise run as us.
 """
 
-from __future__ import annotations
-
 import os
+import shutil
 import tempfile
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
@@ -23,14 +22,48 @@ class WorkspaceError(RuntimeError):
 
 
 class Workspace:
-    def __init__(self, repository: Path, branch: str) -> None:
+    def __init__(self, repository: Path, branch: str, place: Path) -> None:
+        """Trees are built under `place`, which a container has to be able to mount.
+
+        Docker on a Mac often sees only the home directory, not the system's
+        place for temporary files.
+        """
         self._repository = repository
         self._branch = branch
+        self._place = place
+        place.mkdir(parents=True, exist_ok=True)
+
+    @property
+    def place(self) -> Path:
+        return self._place
+
+    def clear(self) -> None:
+        """Remove trees that a killed run left behind. Only while no run is going on."""
+        for left in self._place.glob("tree-*"):
+            shutil.rmtree(left, ignore_errors=True)
 
     def fetch(self) -> str:
         """The commit the default branch points to on the remote, right now."""
         self._git("fetch", "--quiet", "origin", self._branch, timeout=300)
         return self._git("rev-parse", "FETCH_HEAD").stdout.strip()
+
+    def seen(self) -> str:
+        """The same commit as of the last fetch, without asking the remote."""
+        reference = f"refs/remotes/origin/{self._branch}"
+        return self._git("rev-parse", "--verify", "--quiet", reference).stdout.strip()
+
+    def files(self, commit: str) -> dict[str, str]:
+        """Every file of a commit, with a name for its exact content."""
+        listed = self._git("ls-tree", "-r", "-z", commit).stdout
+        entries = (entry.split("\t", 1) for entry in listed.split("\0") if entry)
+        # Mode, kind and name. Only regular files: a link holds no code.
+        parts = ((about.split(), path) for about, path in entries)
+        return {path: name for (mode, _, name), path in parts if mode.startswith("100")}
+
+    def recent(self, commit: str) -> tuple[str, ...]:
+        """Files that changed in the latest commits, the latest first."""
+        log = ("log", "-500", "--format=", "--name-only", "--no-renames", "-z", commit)
+        return tuple(dict.fromkeys(name for name in self._git(*log).stdout.split("\0") if name))
 
     @contextmanager
     def tree(self, base: str, patch: str = "", *, only: Sequence[str] = ()) -> Iterator[Path]:
@@ -38,7 +71,7 @@ class Workspace:
 
         `only` limits the patch to files under those paths.
         """
-        with tempfile.TemporaryDirectory(prefix="touchstone-") as directory:
+        with tempfile.TemporaryDirectory(prefix="tree-", dir=self._place) as directory:
             root = Path(directory) / "tree"
             self._clone(root, base)
             if patch:
@@ -48,7 +81,7 @@ class Workspace:
 
     def capture(self, tree: Path, base: str) -> Candidate | None:
         """Everything that differs from `base` in `tree`, or `None` if nothing does."""
-        with tempfile.TemporaryDirectory(prefix="touchstone-") as directory:
+        with tempfile.TemporaryDirectory(prefix="tree-", dir=self._place) as directory:
             clean = Path(directory) / "clean"
             self._clone(clean, base)
             git = (f"--git-dir={clean / '.git'}", f"--work-tree={tree}")
@@ -59,6 +92,14 @@ class Workspace:
         paths = tuple(name for name in names.split("\0") if name)
         return Candidate(base=base, patch=patch, paths=paths) if paths else None
 
+    def published(self, branch: str, head: str, base: str) -> Candidate | None:
+        """The change on a remote branch, or `None` if that is no longer at `head`."""
+        self._git("fetch", "--quiet", "origin", f"refs/heads/{branch}", timeout=300)
+        if self._git("rev-parse", "FETCH_HEAD").stdout.strip() != head:
+            return None
+        with self.tree(head) as tree:
+            return self.capture(tree, base)
+
     def commit(
         self,
         candidate: Candidate,
@@ -66,29 +107,36 @@ class Workspace:
         branch: str,
         message: str,
         author: tuple[str, str],
+        onto: str = "",
         push: bool = True,
-    ) -> str:
+    ) -> str | None:
         """Commit exactly the candidate and push it as `branch`. Returns the head.
 
-        The commit carries the date of its base, so the same candidate always
+        The branch must not exist yet, or be at `onto`, which becomes the
+        parent. Otherwise somebody put work there, and the answer is `None`.
+        The commit carries the date of its parent, so the same candidate always
         has the same head and a repeated push finds its own work.
         """
         remote = self._git("remote", "get-url", "origin").stdout.strip()
+        parent = onto or candidate.base
         name, email = author
         with self.tree(candidate.base, candidate.patch) as root:
             identity = ("-c", f"user.name={name}", "-c", f"user.email={email}")
-            date = self._git("log", "-1", "--format=%cI", cwd=root).stdout.strip()
+            date = self._git("log", "-1", "--format=%cI", parent, cwd=root).stdout.strip()
             dates = {"GIT_AUTHOR_DATE": date, "GIT_COMMITTER_DATE": date}
-            commit = ("commit", "--quiet", "--file=-")
-            self._git(*identity, *commit, cwd=root, stdin=message, extra=dates)
-            head = self._git("rev-parse", "HEAD", cwd=root).stdout.strip()
+            content = self._git("write-tree", cwd=root).stdout.strip()
+            commit = ("commit-tree", content, "-p", parent, "-F", "-")
+            made = self._git(*identity, *commit, cwd=root, stdin=message, extra=dates)
+            head = made.stdout.strip()
             reference = f"refs/heads/{branch}"
             there = self._git("ls-remote", remote, reference, cwd=root, timeout=300).stdout
-            if not push or there.split("\t")[0] == head:
+            tip = there.split("\t")[0].strip()
+            if not push or tip == head:
                 return head
-            # A lease on nothing: the branch must not exist yet. Another run or
-            # a person may have put work there.
-            lease = f"--force-with-lease={reference}:"
+            if tip != onto:
+                return None
+            # The lease holds the same condition at the moment of the push.
+            lease = f"--force-with-lease={reference}:{onto}"
             target = f"{head}:{reference}"
             self._git("push", "--quiet", lease, remote, target, cwd=root, timeout=300)
         return head

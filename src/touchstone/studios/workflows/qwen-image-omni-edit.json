@@ -1,0 +1,131 @@
+{
+  "start": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "{{picture}}"
+    }
+  },
+  "clip": {
+    "class_type": "CLIPLoader",
+    "inputs": {
+      "clip_name": "{{file: qwen3vl 8b}}",
+      "type": "qwen_image",
+      "device": "default"
+    }
+  },
+  "vae": {
+    "class_type": "VAELoader",
+    "inputs": {
+      "vae_name": "{{file: qwen image 2.1 vae}}"
+    }
+  },
+  "words": {
+    "class_type": "TextEncodeQwenImage21",
+    "inputs": {
+      "clip": [
+        "clip",
+        0
+      ],
+      "prompt": "{{words}}",
+      "negative_prompt": "",
+      "resolution": 1024,
+      "vae": [
+        "vae",
+        0
+      ],
+      "images.image_1": [
+        "start",
+        0
+      ]
+    }
+  },
+  "canvas": {
+    "class_type": "EmptyLatentImage",
+    "inputs": {
+      "width": 1024,
+      "height": 1024,
+      "batch_size": 1
+    }
+  },
+  "model": {
+    "class_type": "UNETLoader",
+    "inputs": {
+      "unet_name": "{{file: qwen image 2.1 omni}}",
+      "weight_dtype": "default"
+    }
+  },
+  "quick": {
+    "class_type": "LoraLoaderModelOnly",
+    "inputs": {
+      "model": [
+        "model",
+        0
+      ],
+      "lora_name": "{{file: omni turbo 8step}}",
+      "strength_model": 1.0
+    }
+  },
+  "shift": {
+    "class_type": "ModelSamplingFlux",
+    "inputs": {
+      "model": [
+        "quick",
+        0
+      ],
+      "max_shift": 0.6935483870967742,
+      "base_shift": 0.5,
+      "width": 1024,
+      "height": 1024
+    }
+  },
+  "draw": {
+    "class_type": "KSampler",
+    "inputs": {
+      "model": [
+        "shift",
+        0
+      ],
+      "positive": [
+        "words",
+        0
+      ],
+      "negative": [
+        "words",
+        1
+      ],
+      "latent_image": [
+        "canvas",
+        0
+      ],
+      "seed": 0,
+      "steps": 8,
+      "cfg": 1.0,
+      "sampler_name": "er_sde",
+      "scheduler": "simple",
+      "denoise": 1.0
+    }
+  },
+  "picture": {
+    "class_type": "VAEDecode",
+    "inputs": {
+      "samples": [
+        "draw",
+        0
+      ],
+      "vae": [
+        "vae",
+        0
+      ]
+    }
+  },
+  "save": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": [
+        "picture",
+        0
+      ],
+      "filename_prefix": "touchstone/picture"
+    }
+  }
+}

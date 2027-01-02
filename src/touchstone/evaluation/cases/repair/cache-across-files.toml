@@ -1,0 +1,86 @@
+focus = "Results that are wrong after something changed."
+why = "The defect needs two files: rename() in store.py never tells the cache in names.py, so lookups return the old name."
+
+[files]
+"src/people/__init__.py" = ""
+"src/people/store.py" = '''
+"""The people we know, by id."""
+
+from people import names
+
+_people = {}
+
+
+def add(person_id, name):
+    _people[person_id] = name
+    names.forget(person_id)
+
+
+def rename(person_id, name):
+    """Change a person's name."""
+    if person_id not in _people:
+        raise KeyError(person_id)
+    _people[person_id] = name
+
+
+def remove(person_id):
+    _people.pop(person_id, None)
+    names.forget(person_id)
+
+
+def raw_name(person_id):
+    return _people[person_id]
+'''
+"src/people/names.py" = '''
+"""Names as they are shown, kept so that formatting happens once."""
+
+_shown = {}
+
+
+def shown(person_id):
+    """A person's current name, with every word capitalised."""
+    from people import store
+
+    if person_id not in _shown:
+        _shown[person_id] = store.raw_name(person_id).title()
+    return _shown[person_id]
+
+
+def forget(person_id):
+    _shown.pop(person_id, None)
+'''
+"tests/test_people.py" = '''
+import unittest
+
+from people import names, store
+
+
+class People(unittest.TestCase):
+    def test_name_is_capitalised(self):
+        store.add(1, "ada lovelace")
+        self.assertEqual(names.shown(1), "Ada Lovelace")
+
+    def test_rename_changes_the_record(self):
+        store.add(2, "ada")
+        store.rename(2, "grace")
+        self.assertEqual(store.raw_name(2), "grace")
+
+    def test_renaming_a_stranger_is_an_error(self):
+        with self.assertRaises(KeyError):
+            store.rename(99, "nobody")
+'''
+
+[hidden]
+"tests/test_hidden.py" = '''
+import unittest
+
+from people import names, store
+
+
+class Hidden(unittest.TestCase):
+    def test_rename_is_shown(self):
+        store.add(7, "ada")
+        names.shown(7)
+        store.rename(7, "grace hopper")
+        self.assertEqual(names.shown(7), "Grace Hopper")
+'''

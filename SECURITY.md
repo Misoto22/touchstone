@@ -18,6 +18,6 @@ You should receive an acknowledgement within seven days. The advisory will remai
 
 ## Scope
 
-Security reports may cover command execution boundaries, secret exposure, unsafe Git or GitHub mutations, authorization assumptions, scheduler generation, checkpoint integrity, and publication or resume policy bypasses.
+Security reports may cover escapes from the sandbox or the model's tools, secret exposure, unsafe Git or GitHub mutations, use of another login than the configured one, checkpoint and export integrity, and ways around the rules that send a change to a person.
 
 Touchstone does not own security policy, branch protection, credentials, or deployment controls in a target repository. Reports about those systems belong to their respective owners unless Touchstone bypasses or misrepresents them.

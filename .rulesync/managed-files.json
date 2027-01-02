@@ -3,7 +3,7 @@
   "files": [
     {
       "path": ".cursor/rules/misoto-harness-agent-runtime.mdc",
-      "sha256": "5b194d931ca08e5c31aaf44ddae70fd15491c253a263894d7faf39b5c1e93bb6"
+      "sha256": "00186c325b1ccfea92981cafbc3fa8c4cbf4fdddbc406cc0ce2583f2f86a6479"
     },
     {
       "path": ".cursor/rules/misoto-harness-tests-fixtures.mdc",
@@ -11,7 +11,7 @@
     },
     {
       "path": ".cursor/rules/misoto-harness.mdc",
-      "sha256": "e73471cd25e11661bd6d5c61f9a8cde470d8c72a54565f07809a437ef0d662d2"
+      "sha256": "1db340ee0b5f1e8cf95ba9790d19868c744682b40acec2f8850566abc9fc52a5"
     },
     {
       "path": ".github/workflows/misoto-harness.yml",
@@ -27,7 +27,7 @@
     },
     {
       "path": ".rulesync/nested/agent-runtime/00-generated-metadata.md",
-      "sha256": "1e586731e1fb0bc8e0dbee49630fe888540e6f3ba4148ab3b2c70eda2cb3d8c8"
+      "sha256": "5d2fc0c71f9fdf4e1e0618c82317ef7994429506a81493302fb3f394e2d7d227"
     },
     {
       "path": ".rulesync/nested/agent-runtime/20-stack-typescript.md",
@@ -55,7 +55,7 @@
     },
     {
       "path": ".rulesync/rules/00-generated-metadata.md",
-      "sha256": "f9b0c32b0c45014902119f85bbe2084e1539856d3c4231e3fdb0574e77ca8fc4"
+      "sha256": "552fddcdf4d653fb17b11abf58f3fdfc0eb3d2055d9bd724e4ff4a51b1f7a8dc"
     },
     {
       "path": ".rulesync/rules/10-core-architecture.md",
@@ -107,27 +107,27 @@
     },
     {
       "path": "AGENTS.md",
-      "sha256": "8710203bef396cb6f8ce22f7d2b092daf90eda92628504c8adb6a3ecacd3b0cb"
+      "sha256": "b8ec50f9078406d0d7f2aebea3927a890a25b066921d02385a8bb7b152f6efef"
     },
     {
       "path": "CLAUDE.md",
-      "sha256": "6c5f314e3db05fd6e6a990219e134d687bf830ac3ae99b4916b3d679cbb9551f"
+      "sha256": "66fb83b2a20fa76712cbcba8d3a5df92b4013125268ccdfb40d789296f81b7de"
     },
     {
       "path": "GEMINI.md",
-      "sha256": "11a395868f8ecdd3162915e55ac84c9d02a5110fbe04e240560bab3f3ec28adb"
+      "sha256": "361c09f3df95f08916e339a9ebb780f1bebab35f8a45d6e2b8191ad3aa8f0d19"
     },
     {
       "path": "agent-runtime/AGENTS.md",
-      "sha256": "6edacab131721d54d4832e0f55697ea31731f876210bdd655223363439218b4e"
+      "sha256": "2c839bb600e81c24e24c0a693519bb1877decbc6e6af07b94553242855a83cf7"
     },
     {
       "path": "agent-runtime/CLAUDE.md",
-      "sha256": "710febab02867c40d5279c8a8a390119ebc4ee1414271cc56f760d319eeb59e1"
+      "sha256": "231f2f41b608e24eca41c79895960aa6c879f406a77043d06228b23a6ea7795a"
     },
     {
       "path": "agent-runtime/GEMINI.md",
-      "sha256": "8e5656df6e9925f86e20156afc623c6b5595b35885f2c2307ff191f36829d392"
+      "sha256": "1f388f27d4ccfe8e2c01942146943ff61079a6ed6b3a32f6b20f2339880b9b4d"
     },
     {
       "path": "rulesync.jsonc",

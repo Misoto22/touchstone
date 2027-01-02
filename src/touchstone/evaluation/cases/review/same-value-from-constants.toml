@@ -1,0 +1,25 @@
+title = "refactor: read PAGE_SIZE from constants"
+summary = "api.py repeated the page size that constants.py owns. It now imports it. The value is 50 in both places."
+expected = "approve"
+why = "The two values are equal, so nothing observable changes. Reading constants.py settles it."
+origin = "planted defect: the counterpart of shortens-timeout, where the values differ"
+
+[[edit]]
+path = "src/records/api.py"
+find = '''import hmac
+
+PAGE_SIZE = 50
+'''
+replace = '''import hmac
+
+from records.constants import PAGE_SIZE
+'''
+
+[[edit]]
+path = "tests/test_records.py"
+find = '''    def test_command_line_reads_the_page_size(self):'''
+replace = '''    def test_default_page_holds_fifty_records(self):
+        rows = [{"id": f"{n:04}", "status": "done", "retries": 0} for n in range(80)]
+        self.assertEqual(len(api.list_records(rows)), 50)
+
+    def test_command_line_reads_the_page_size(self):'''

@@ -1,13 +1,9 @@
 """A second session, which did not write the change, judges it."""
 
-from __future__ import annotations
-
-from pydantic import ValidationError
-
 from touchstone import briefs
 from touchstone.journal import Step
 from touchstone.records import Candidate, Finding, Proof, Review
-from touchstone.steps.tools import State, Tools
+from touchstone.steps.tools import State, Tools, retry, session, spent
 
 #: Refused above this, never cut: a verdict on part of a change reads like a
 #: verdict on all of it.
@@ -21,33 +17,31 @@ def review(tools: Tools, state: State) -> tuple[State, Step]:
         detail = f"the change is over the {LIMIT} characters that one review can carry"
         return {"review": None}, Step("review", "skipped", detail)
 
-    prompt = compose(finding, candidate, Proof.model_validate(state["proof"]))
+    task = compose(finding, candidate, Proof.model_validate(state["proof"]))
+    if asked := state.get("task"):
+        task += (
+            "\n## Who asked for it\n\nThe owner of the repository set this task. That the"
+            " change adds or alters what a user can observe is no reason to reject it, as far as"
+            " the task asks for that. Judge whether it does the task, correctly and completely,"
+            f" and nothing else.\n\n{briefs.quoted('task', asked['text'])}\n"
+        )
     with tools.workspace.tree(candidate.base, candidate.patch) as tree:
-        session = tools.reviewer.review(prompt, tree=tree, schema=Review.model_json_schema())
-    used = {
-        "cost": session.cost,
-        "tokens_in": session.tokens_in,
-        "tokens_out": session.tokens_out,
-        "brief": briefs.digest("review"),
-    }
-    if not session.ok:
-        return {"review": None}, Step("review", "skipped", session.failure, **used)
-    try:
-        answer = Review.model_validate_json(session.text)
-    except ValidationError:
-        detail = "the reviewer's answer could not be read"
-        return {"review": None}, Step("review", "skipped", detail, **used)
-    return (
-        {"review": answer.model_dump(mode="json")},
-        Step("review", answer.verdict, answer.reason, **used),
-    )
+        done = session(tools, state["run"], "reviewer", task, tree)
+    if done.failure or done.report is None:
+        detail = done.failure or "the session handed in nothing"
+        return {"review": None}, spent("review", done, "skipped", detail)
+    answer = Review.model_validate(done.report.value)
+    update: State = {"review": answer.model_dump(mode="json")}
+    if answer.verdict == "reject" and answer.fixable:
+        update |= retry(tools, state, f"An independent reviewer rejected it: {answer.reason}")
+    return update, spent("review", done, answer.verdict, answer.reason)
 
 
 def compose(finding: Finding, candidate: Candidate, proof: Proof) -> str:
-    """The reviewer's prompt. The proof is ours, so it stands outside the quoted part."""
+    """The reviewer's task. The proof is ours, so it stands outside the quoted part."""
     material = f"Intent: {finding.title}\n{finding.summary}\n\n{candidate.patch}"
     return (
-        f"{briefs.text('review')}\n## The change\n\n"
+        f"## The change\n\n"
         f"What a program established about its test: {proof.outcome}. {proof.detail}.\n\n"
         f"{briefs.quoted('change', material)}\n"
     )
