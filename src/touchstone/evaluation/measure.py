@@ -31,7 +31,9 @@ from touchstone.workspace import Workspace
 IMAGE = "python:3.15-slim"
 #: Answers that judge nothing, so they say nothing about how good a model is.
 NO_VERDICT = "no verdict"
-_UNANSWERED = frozenset({NO_VERDICT, "stopped", "inconclusive", "blocked", "paused"})
+_UNANSWERED = frozenset(
+    {NO_VERDICT, "stopped", "inconclusive", "blocked", "paused", "broken", "error"}
+)
 _LOOP = "case"
 _RUNNER = (
     "import sys, unittest\n"
@@ -207,7 +209,9 @@ def _review(case: ReviewCase, engine: Engine, models: Models, sandbox: str, home
         work = graph.recorded(tools, "review", review)
         answer = work(state).get("review") or {}
         verdict = answer.get("verdict", NO_VERDICT)
-        return _trial(tools, case.id, verdict == case.expected, verdict, answer.get("reason", ""))
+        # The reviewer's reason, or why there is no verdict.
+        detail = tools.journal.steps("review")["review"][-1]["detail"]
+        return _trial(tools, case.id, verdict == case.expected, verdict, detail)
 
 
 def _repair(case: RepairCase, engine: Engine, models: Models, sandbox: str, home: Path) -> Trial:

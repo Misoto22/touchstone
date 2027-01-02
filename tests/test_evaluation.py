@@ -102,6 +102,7 @@ def test_a_failed_session_is_no_verdict(tmp_path):
     )
     report = measure.report("review", Models(), trials)
     assert (report["passed"], report["failed"], report["tried"]) == (0, 1, 1)
+    assert "usage limit" in trials[0].detail
     assert report["wrong_approvals"] == report["wrong_rejections"] == {"count": 0, "of": 0}
     assert "failed sessions: 1 of 1" in measure.summary(report)
 
@@ -127,6 +128,7 @@ def answers(*given):
         ),
         (["no verdict"], ["reject"], ["UNKNOWN: c 1 of 1 sessions failed before"], False),
         (["no verdict", "reject"], ["reject"], [], True),
+        (["reject"], ["error"], ["UNKNOWN: c 1 of 1 sessions failed now"], False),
     ],
 )
 def test_reports_are_compared_by_the_answers_given(before, after, lines, sound):
