@@ -5,8 +5,10 @@ import sys
 import pytest
 from conftest import Model, verdict, write
 
+from touchstone import cli
 from touchstone.command import run
 from touchstone.config import Models
+from touchstone.engines import Session
 from touchstone.evaluation import measure
 from touchstone.evaluation.cases import CaseError, parse_review, repair_cases, review_cases
 
@@ -79,8 +81,58 @@ def test_answers_are_compared_with_the_right_one(tmp_path):
     }
     report = measure.report("review", Models(), trials)
     assert (report["passed"], report["tried"], report["cost"]) == (1, 2, 1.0)
-    better = {"trials": [{"case": case, "passed": True} for case in cases]}
-    assert measure.compare(better, report) == ["WORSE: shared-default-list 100% -> 0%"]
+    assert report["wrong_approvals"] == {"count": 0, "of": 1}
+    assert report["wrong_rejections"] == {"count": 1, "of": 1}
+    assert report["failed"] == 0
+
+
+def test_a_wrong_approval_is_not_a_wrong_rejection(tmp_path):
+    engine = Reader(reviewer=[verdict("approve", "Fine.")])
+    cases = ("shortens-timeout", "shared-default-list")
+    trials = list(measure.measure("review", engine, Models(), "host", tmp_path, only=cases))
+    report = measure.report("review", Models(), trials)
+    assert report["wrong_approvals"] == {"count": 1, "of": 1}
+    assert report["wrong_rejections"] == {"count": 0, "of": 1}
+
+
+def test_a_failed_session_is_no_verdict(tmp_path):
+    engine = Reader(failures=[Session(failure="the usage limit is reached")])
+    trials = list(
+        measure.measure("review", engine, Models(), "host", tmp_path, only=("shortens-timeout",))
+    )
+    report = measure.report("review", Models(), trials)
+    assert (report["passed"], report["failed"], report["tried"]) == (0, 1, 1)
+    assert "usage limit" in trials[0].detail
+    assert report["wrong_approvals"] == report["wrong_rejections"] == {"count": 0, "of": 0}
+    assert "failed sessions: 1 of 1" in measure.summary(report)
+
+
+def answers(*given):
+    """A report of one case, as an earlier version also wrote it."""
+    return {"trials": [{"case": "c", "passed": a == "reject", "answer": a} for a in given]}
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "lines", "sound"),
+    [
+        (["reject"], ["reject"], [], True),
+        (["approve"], ["reject"], ["better: c 0% -> 100%"], True),
+        (["reject"], ["approve"], ["WORSE: c 100% -> 0%"], False),
+        # A failure is not a wrong answer, and not a right one.
+        (["reject"], ["no verdict"], ["UNKNOWN: c 1 of 1 sessions failed now"], False),
+        (
+            ["reject"],
+            ["reject", "no verdict"],
+            ["UNKNOWN: c 1 of 2 sessions failed now"],
+            False,
+        ),
+        (["no verdict"], ["reject"], ["UNKNOWN: c 1 of 1 sessions failed before"], False),
+        (["no verdict", "reject"], ["reject"], [], True),
+        (["reject"], ["error"], ["UNKNOWN: c 1 of 1 sessions failed now"], False),
+    ],
+)
+def test_reports_are_compared_by_the_answers_given(before, after, lines, sound):
+    assert measure.compare(answers(*before), answers(*after)) == (lines, sound)
 
 
 def test_a_repair_counts_only_if_the_hidden_test_passes(tmp_path):
@@ -113,3 +165,19 @@ def test_a_repair_counts_only_if_the_hidden_test_passes(tmp_path):
             "repair", engine, Models(), "host", tmp_path, only=("ledger-rounding",)
         )
         assert (trial.answer, trial.passed) == ("rehearsed", passed)
+
+
+@pytest.mark.parametrize(("answer", "code"), [("reject", 0), ("approve", 1), ("no verdict", 1)])
+def test_the_command_fails_when_a_case_got_worse_or_has_no_answer(
+    tools, tmp_path, monkeypatch, capsys, answer, code
+):
+    right = answer == "reject"
+    trial = measure.Trial(
+        case="c", passed=right, answer=answer, detail="", seconds=1, cost=None, tokens=1
+    )
+    monkeypatch.setattr(measure, "measure", lambda *_, **__: iter([trial]))
+    before = tmp_path / "before.json"
+    measure.save(before, answers("reject"))
+    arguments = cli._parser().parse_args(["eval", "review", "--against", str(before)])
+    assert arguments.handler(arguments, tools) == code
+    assert trial.mark in capsys.readouterr().out

@@ -29,6 +29,11 @@ from touchstone.steps.tools import State, Tools
 from touchstone.workspace import Workspace
 
 IMAGE = "python:3.15-slim"
+#: Answers that judge nothing, so they say nothing about how good a model is.
+NO_VERDICT = "no verdict"
+_UNANSWERED = frozenset(
+    {NO_VERDICT, "stopped", "inconclusive", "blocked", "paused", "broken", "error"}
+)
 _LOOP = "case"
 _RUNNER = (
     "import sys, unittest\n"
@@ -51,6 +56,12 @@ class Trial(Record):
     cost: float | None
     tokens: int
 
+    @property
+    def mark(self) -> str:
+        if self.answer in _UNANSWERED:
+            return "FAILED"
+        return "right" if self.passed else "WRONG"
+
 
 class Nowhere:
     """Stands in for GitHub. A rehearsal only asks it for old findings."""
@@ -71,7 +82,7 @@ def measure(
 ) -> Iterator[Trial]:
     """Try each case, in repositories built under `home`.
 
-    A session that fails counts as a wrong answer.
+    A session that fails passes nothing, and is counted apart from wrong answers.
     """
     cases = review_cases() if kind == "review" else repair_cases()
     unknown = set(only) - {case.id for case in cases}
@@ -97,6 +108,8 @@ def report(kind: str, models: Models, trials: list[Trial]) -> dict[str, Any]:
         "briefs": {role: briefs.digest(briefs.text(role)) for role in roles},
         "passed": sum(trial.passed for trial in trials),
         "tried": len(trials),
+        "failed": sum(trial.answer in _UNANSWERED for trial in trials),
+        **(_mistakes(trials) if kind == "review" else {}),
         "cost": None
         if any(trial.cost is None for trial in trials)
         else round(sum(trial.cost or 0 for trial in trials), 4),
@@ -105,22 +118,69 @@ def report(kind: str, models: Models, trials: list[Trial]) -> dict[str, Any]:
     }
 
 
-def compare(before: dict[str, Any], after: dict[str, Any]) -> list[str]:
-    """Cases that pass more or less often than in an earlier report."""
-    old, new = _rates(before), _rates(after)
-    lines = []
+def _mistakes(trials: list[Trial]) -> dict[str, dict[str, int]]:
+    """Both kinds of wrong verdict, each out of the verdicts that could have been it.
+
+    Apart, because they cost different things: a wrong approval can ship a
+    defect, a wrong rejection loses a sound fix.
+    """
+    counted = {}
+    for kind, wrong, right in (
+        ("wrong_approvals", "approve", "reject"),
+        ("wrong_rejections", "reject", "approve"),
+    ):
+        count = sum(trial.answer == wrong and not trial.passed for trial in trials)
+        avoided = sum(trial.answer == right and trial.passed for trial in trials)
+        counted[kind] = {"count": count, "of": count + avoided}
+    return counted
+
+
+def summary(report: dict[str, Any]) -> str:
+    """A report in words, for a person."""
+    cost = "unknown" if report["cost"] is None else f"${report['cost']:.2f}"
+    lines = [f"{report['passed']} of {report['tried']} right, {cost}, {report['tokens']} tokens"]
+    for kind in ("wrong_approvals", "wrong_rejections"):
+        if found := report.get(kind):
+            lines.append(f"{kind.replace('_', ' ')}: {found['count']} of {found['of']}")
+    lines.append(f"failed sessions: {report['failed']} of {report['tried']}")
+    return "\n".join(lines)
+
+
+def compare(before: dict[str, Any], after: dict[str, Any]) -> tuple[list[str], bool]:
+    """Cases that are answered right more or less often than in an earlier report.
+
+    Also whether the later report holds up: nothing got worse, and every case
+    could be compared. A failed session is neither better nor worse, but it
+    must not pass for a right answer either.
+    """
+    old, new = _answers(before), _answers(after)
+    lines, sound = [], True
     for case in sorted(old.keys() & new.keys()):
-        if old[case] != new[case]:
-            word = "better" if new[case] > old[case] else "WORSE"
-            lines.append(f"{word}: {case} {old[case]:.0%} -> {new[case]:.0%}")
-    return lines
+        for when, answers in (("before", old[case]), ("now", new[case])):
+            failed = answers.count(None)
+            if failed and (when == "now" or failed == len(answers)):
+                lines.append(f"UNKNOWN: {case} {failed} of {len(answers)} sessions failed {when}")
+                sound = False
+        was, now = _rate(old[case]), _rate(new[case])
+        if was is None or now is None or was == now:
+            continue
+        lines.append(f"{'better' if now > was else 'WORSE'}: {case} {was:.0%} -> {now:.0%}")
+        sound = sound and now > was
+    return lines, sound
 
 
-def _rates(report: dict[str, Any]) -> dict[str, float]:
-    found: dict[str, list[bool]] = {}
+def _answers(report: dict[str, Any]) -> dict[str, list[bool | None]]:
+    """For each case whether each answer was right. `None` is a failed session."""
+    found: dict[str, list[bool | None]] = {}
     for trial in report["trials"]:
-        found.setdefault(trial["case"], []).append(trial["passed"])
-    return {case: sum(passed) / len(passed) for case, passed in found.items()}
+        right = None if trial["answer"] in _UNANSWERED else trial["passed"]
+        found.setdefault(trial["case"], []).append(right)
+    return found
+
+
+def _rate(answers: list[bool | None]) -> float | None:
+    given = [answer for answer in answers if answer is not None]
+    return sum(given) / len(given) if given else None
 
 
 def _review(case: ReviewCase, engine: Engine, models: Models, sandbox: str, home: Path) -> Trial:
@@ -148,8 +208,10 @@ def _review(case: ReviewCase, engine: Engine, models: Models, sandbox: str, home
         tools.journal.start("review", _LOOP)
         work = graph.recorded(tools, "review", review)
         answer = work(state).get("review") or {}
-        verdict = answer.get("verdict", "no verdict")
-        return _trial(tools, case.id, verdict == case.expected, verdict, answer.get("reason", ""))
+        verdict = answer.get("verdict", NO_VERDICT)
+        # The reviewer's reason, or why there is no verdict.
+        detail = tools.journal.steps("review")["review"][-1]["detail"]
+        return _trial(tools, case.id, verdict == case.expected, verdict, detail)
 
 
 def _repair(case: RepairCase, engine: Engine, models: Models, sandbox: str, home: Path) -> Trial:

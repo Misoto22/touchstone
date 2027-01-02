@@ -364,19 +364,17 @@ def _eval(arguments: argparse.Namespace, tools: Tools) -> int:
             trials=arguments.trials,
         ):
             trials.append(trial)
-            mark = "pass" if trial.passed else "FAIL"
-            print(f"{mark}  {trial.case:<28} {trial.answer}: {trial.detail}", flush=True)
+            print(f"{trial.mark:<6}  {trial.case:<28} {trial.answer}: {trial.detail}", flush=True)
     except ValueError as error:
         raise ConfigError(str(error)) from None
     measured = measure.report(arguments.kind, config.model, trials)
-    cost = "unknown" if measured["cost"] is None else f"${measured['cost']:.2f}"
-    print(f"{measured['passed']} of {measured['tried']} right, {cost}, {measured['tokens']} tokens")
+    print(measure.summary(measured))
     if arguments.out:
         measure.save(arguments.out, measured)
     if arguments.against:
-        changes = measure.compare(json.loads(arguments.against.read_text()), measured)
+        changes, sound = measure.compare(json.loads(arguments.against.read_text()), measured)
         print("\n".join(changes) or "no case changed")
-        return 1 if any(line.startswith("WORSE") for line in changes) else 0
+        return 0 if sound else 1
     return 0
 
 
