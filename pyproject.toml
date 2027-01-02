@@ -1,6 +1,6 @@
 [project]
 name = "touchstone-agent"
-version = "0.3.1"
+version = "1.0.0"
 description = "Finds a defect in your repository, proves it with a test, and offers the fix"
 requires-python = ">=3.15"
 readme = "README.md"
