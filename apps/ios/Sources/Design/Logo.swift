@@ -41,7 +41,12 @@ struct LogoFace: View {
 extension Logo {
     static let grounds: [Color] = [
         0xE5484D, 0xE8743B, 0xE2A336, 0x3E9B5F, 0x1F9AA0, 0x2F7FD0, 0x5B5BD6, 0x8E4EC6, 0xD6409F, 0x8D6E5A, 0x6F737B, 0x1E1F22, 0xF1EFEA,
-    ].map { Color(.sRGB, red: Double($0 >> 16 & 255) / 255, green: Double($0 >> 8 & 255) / 255, blue: Double($0 & 255) / 255) }
+    ].map(colour)
+
+    private static func colour(_ hex: Int) -> Color {
+        func part(_ shift: Int) -> Double { Double(hex >> shift & 255) / 255 }
+        return Color(.sRGB, red: part(16), green: part(8), blue: part(0))
+    }
 
     static let emojis = [
         "🚀", "✨", "🔥", "⚡️", "🌟", "💎", "🎯", "🏆", "🧠", "🤖", "👾", "🛠️", "⚙️", "🔬", "🧪", "🔭", "📚", "📝", "📈", "💼", "💰", "🛒", "🏠", "🗺️", "✈️", "🚗", "📷", "🎬", "🎵", "🎮",

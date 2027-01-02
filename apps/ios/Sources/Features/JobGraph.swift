@@ -116,7 +116,7 @@ private struct GraphLines: View, @MainActor Equatable {
     static func == (one: Self, other: Self) -> Bool { one.lit == other.lit && one.graph.lines == other.graph.lines && one.graph.nodes.map(\.state) == other.graph.nodes.map(\.state) }
 
     var body: some View {
-        let plan = Plan(graph: graph), lit = graph.nodes.firstIndex { $0.key == lit }
+        let plan = Plan(graph: graph), lit = graph.nodes.firstIndex { $0.key == self.lit }
         Canvas { context, _ in
             for line in graph.lines.sorted(by: { rank($0, lit) < rank($1, lit) }) {
                 let from = graph.nodes[line.from], isLit = lit == line.from || lit == line.to
