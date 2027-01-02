@@ -368,6 +368,8 @@ touchstone eval repair --case ledger-rounding
 
 `review` asks for verdicts on changes with a known right answer. `repair` plants a defect in a small repository and checks the fix with a hidden test; some repositories have no defect, and there the right answer is to change nothing. Both use quota.
 
+`review` counts wrong approvals and wrong rejections apart, since a wrong approval can ship a defect and a wrong rejection only loses a fix. Failed sessions are counted apart from wrong answers in both. With `--against`, the exit code is 1 if a case got worse or could not be compared because sessions failed.
+
 ## GitHub Actions
 
 [`examples/github-actions.yml`](examples/github-actions.yml) runs Touchstone on a schedule in two jobs. The first has the model's login and read-only access to the repository. The second can write, and runs no model and no project code. For a subscription, create the token with `claude setup-token` and store it as the secret `CLAUDE_CODE_OAUTH_TOKEN`.
